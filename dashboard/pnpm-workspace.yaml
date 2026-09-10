@@ -1,0 +1,4 @@
+confirmModulesPurge: false
+nodeLinker: hoisted
+allowBuilds:
+  esbuild: true

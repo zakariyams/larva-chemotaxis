@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+node_modules/
+dashboard/dist/
+*.tsbuildinfo
+.sites-runtime/
+.pnpm-store/
+
+# Connectome datasets are large and must remain local.
+*.feather
+data/raw/
