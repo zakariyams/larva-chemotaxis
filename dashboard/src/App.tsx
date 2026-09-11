@@ -23,6 +23,7 @@ import type {
   TrailPoint,
 } from "./types";
 import { registerDashboardTools } from "./webmcp";
+import { TrainingPanel } from "./TrainingPanel";
 
 const DEFAULT_CONFIG: EnvironmentConfig = {
   arena_width: 10,
@@ -426,7 +427,7 @@ function App() {
         <div className="brand-mark"><Dna size={22} /></div>
         <div className="brand-copy">
           <strong>Drosophila Navigation Lab</strong>
-          <span>Environment control deck</span>
+          <span>Training & environment control deck</span>
         </div>
         <div className="topbar-separator" />
         <div className="run-context">
@@ -441,9 +442,10 @@ function App() {
 
       <main className="workspace">
         <section className="simulation-column">
+          <TrainingPanel config={activeConfig} hasDraftChanges={JSON.stringify(draft) !== JSON.stringify(activeConfig)} />
           <div className="section-heading">
             <div>
-              <span className="eyebrow">LIVE ENVIRONMENT</span>
+              <span className="eyebrow">RANDOM AGENT PREVIEW · NO LEARNING</span>
               <h1>Arena observatory</h1>
             </div>
             <div className={`episode-state ${snapshot?.done ? "complete" : ""}`}>
@@ -457,12 +459,12 @@ function App() {
             <div className="arena-toolbar">
               <button className="primary-control" onClick={() => setRunning((value) => !value)} disabled={!snapshot || snapshot.done || loading}>
                 {running ? <Pause size={18} /> : <Play size={18} />}
-                {running ? "Pause" : "Run agent"}
+                {running ? "Pause preview" : "Run random agent"}
               </button>
               <button className="icon-control" onClick={() => void stepOnce(null)} disabled={running || !snapshot || snapshot.done} title="One random-agent step">
                 <StepForward size={18} /><span>Step</span>
               </button>
-              <button className="icon-control" onClick={() => void resetEpisode()} disabled={!snapshot}>
+              <button className="icon-control" aria-label="Reset preview episode" onClick={() => void resetEpisode()} disabled={!snapshot}>
                 <RotateCcw size={17} /><span>Reset</span>
               </button>
               <div className="speed-control">
@@ -509,7 +511,7 @@ function App() {
           </div>
         </section>
 
-        <aside className="control-panel">
+        <aside className="control-panel" id="environment-designer">
           <div className="panel-heading">
             <div><SlidersHorizontal size={18} /><span>ENVIRONMENT DESIGNER</span></div>
             <button className="apply-button" onClick={() => void createEnvironment(draft)} disabled={loading}>

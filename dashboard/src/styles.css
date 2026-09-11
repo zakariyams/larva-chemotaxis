@@ -20,6 +20,46 @@
   --blue: #70a8ff;
 }
 
+.training-panel { border: 1px solid var(--line-bright); border-radius: 18px; background: var(--surface); padding: 24px; margin-bottom: 28px; }
+.training-heading, .training-status, .training-actions, .training-run-selector { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.training-heading { justify-content: space-between; }
+.training-heading h2 { display: flex; gap: 10px; align-items: center; margin: 8px 0; font-size: 1.5rem; }
+.training-badge { padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; color: var(--cyan); font-size: .8rem; }
+.training-intro, .training-evaluation p { color: #afc2ca; line-height: 1.6; max-width: 75ch; }
+.training-flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; list-style: none; margin: 20px 0; padding: 0; }
+.training-flow li { padding: 12px; border-left: 2px solid var(--cyan-deep); background: var(--surface-raised); }
+.training-flow strong, .training-flow span { display: block; }
+.training-flow span, .training-fields small { color: var(--muted); font-size: .78rem; margin-top: 6px; line-height: 1.5; }
+.training-config-summary { font-size: .85rem; color: #afc2ca; margin: 16px 0; line-height: 1.6; }
+.training-config-summary a { color: var(--cyan); text-underline-offset: 3px; }
+#environment-designer { scroll-margin-top: 90px; }
+.training-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 0; margin: 20px 0; border: 0; }
+.training-fields label { display: flex; flex-direction: column; font-size: .85rem; gap: 8px; }
+.training-fields input, .training-run-selector select { min-width: 0; width: 100%; background: #08151d; border: 1px solid var(--line-bright); border-radius: 8px; color: var(--text); padding: 10px; }
+.training-actions > span, .training-progress-label, .training-status > span { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.training-notice { color: var(--orange); font-size: .85rem; line-height: 1.5; }
+.training-results { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
+.training-run-selector { margin-bottom: 20px; font-size: .85rem; }
+.training-run-selector select { flex: 1; min-width: 180px; }
+.training-status > strong { color: var(--cyan); }
+.training-status .icon-control { margin-left: auto; }
+.training-progress { display: block; width: 100%; height: 8px; margin-top: 16px; accent-color: var(--cyan); }
+.training-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+.training-metrics article { padding: 12px; background: var(--surface-raised); border-radius: 8px; }
+.training-metrics span { display: block; color: var(--muted); font-size: .75rem; line-height: 1.5; }
+.training-metrics strong { display: block; font-size: 1.5rem; margin-top: 8px; }
+.training-chart { color: var(--cyan); margin: 18px 0; }
+.training-chart svg { width: 100%; height: 100px; }
+.training-chart small, .training-evaluation small { color: var(--muted); font-size: .78rem; line-height: 1.5; }
+.training-table-wrap { overflow-x: auto; }
+.training-evaluation table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .85rem; }
+.training-evaluation td, .training-evaluation th { padding: 12px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.training-evaluation thead { color: var(--muted); }
+.training-empty { color: var(--muted); padding: 18px 0 0; font-size: .85rem; line-height: 1.6; }
+.training-downloads { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 22px; font-size: .8rem; }
+.training-downloads a { color: var(--cyan); text-underline-offset: 4px; }
+@media (max-width: 680px) { .training-panel { padding: 16px; } .training-fields, .training-flow, .training-metrics { grid-template-columns: 1fr; } }
+
 * { box-sizing: border-box; }
 
 html, body, #root { min-height: 100%; margin: 0; }
@@ -350,8 +390,8 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 @media (max-width: 980px) {
   .workspace { grid-template-columns: 1fr; }
-  .control-panel { position: static; max-height: none; grid-row: 1; }
-  .simulation-column { grid-row: 2; }
+  .control-panel { position: static; max-height: none; grid-row: 2; }
+  .simulation-column { grid-row: 1; }
   .preset-grid { grid-template-columns: repeat(4, 1fr); }
   .control-panel { display: grid; grid-template-columns: 1fr 1fr; }
   .panel-heading, .difficulty-card, .error-banner, .science-note { grid-column: 1 / -1; }

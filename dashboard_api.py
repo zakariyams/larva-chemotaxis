@@ -201,6 +201,10 @@ def _snapshot(session_id: str, session: DashboardSession) -> dict[str, object]:
     }
 
 
+from training_api import router as training_router
+
+app.include_router(training_router)
+
 dashboard_dist = Path(__file__).resolve().parent / "dashboard" / "dist"
 if dashboard_dist.exists():
     app.mount("/", StaticFiles(directory=dashboard_dist, html=True), name="dashboard")

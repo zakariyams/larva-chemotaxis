@@ -17,3 +17,5 @@ dashboard/dist/
 # Connectome datasets are large and must remain local.
 *.feather
 data/raw/
+data/runs/
+data/runtime/

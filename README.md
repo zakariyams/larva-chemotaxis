@@ -1,10 +1,12 @@
 # Drosophila Connectome RL Environment
 
-This repository contains the first infrastructure milestone for comparing a
-conventional policy network with biological and randomized Drosophila connectome
-topologies. It currently provides only the environment/agent boundary and a random
-agent for validation; no reinforcement-learning algorithm or connectome processing
-is implemented yet.
+This repository compares conventional policies with future biological and randomized
+Drosophila connectome topologies. It includes the navigation environment, a random
+preview agent, and a trainable PPO/MLP baseline with a dashboard, persisted runs and
+held-out evaluation. Connectome processing is not implemented yet.
+
+See [TRAINING.md](TRAINING.md) for the dashboard workflow, exact PPO configuration,
+evaluation protocol, artifact descriptions, API and known limitations.
 
 ## Setup
 
@@ -53,6 +55,8 @@ authoritative Python `FruitEnv` through a local REST API. It provides:
 - baseline through severe challenge presets with a comparative difficulty estimate
 - run, pause, single-step, reset, and manual forward/left/right controls
 - responsive desktop and mobile layouts
+- PPO training with progress, cooperative stop, saved run history and artifact downloads
+- separate held-out PPO/random evaluation on paired episode seeds
 
 Install and build it once:
 
@@ -88,7 +92,6 @@ debug view, while odor observations contain only the two sensor readings. Target
 coordinates and distance are also excluded from the Gymnasium `info` dictionary to
 reduce the chance that a future odor-guided agent consumes privileged information.
 
-A future DQN or PPO implementation belongs behind `BaseAgent`, with policy/network
-architecture passed into that agent. Biological and randomized connectome graphs will
-later be converted into policy networks under `connectome/` and swapped without any
-change to `FruitEnv` or `EpisodeRunner`.
+`PPOAgent` adapts saved policies to `BaseAgent`; training runs through Stable-Baselines3
+in an isolated worker. `rl/ppo_training.py:build_model` accepts the policy architecture.
+Biological and randomized connectome graphs will later supply custom policies.
