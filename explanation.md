@@ -159,21 +159,42 @@ Connections are shuffled with degree-preserving swaps (a→b, c→d becomes a→
 
 At initialisation (before any training), the Bio network already produces a clean steering signal — more smell on the left raises left-side outputs and lowers right-side ones — while the shuffled network's signal is muddled.
 
-### First result — honest
+### First results — honest
 
-| Agent | Seed | Most-likely | Sampled | Random | Steps to 80% |
+| Agent | Seed | Most-likely | Sampled | Random | Steps to 80% | Grade |
+|---|---|---|---|---|---|---|
+| MLP (log odor) | 0 | 88% | 100% | 4% | 39k | Really good |
+| **Bio connectome** (log odor) | 0 | **4%** | **20%** | 4% | never | Bad |
+| **Random connectome** (log odor) | 0 | **4%** | **15%** | 4% | never | Bad |
+
+Neither connectome agent learned the task within the MLP's 100k-step budget; training success stayed around 10% throughout.
+
+### Why — measured, not guessed
+
+We loaded the trained networks and measured how their choices depend on the left/right smell difference (log L − log R, from −0.15 = "fruit to the right" to +0.15 = "fruit to the left"). The number shown is P(turn left) − P(turn right), 3 units from the fruit:
+
+| Agent | −0.15 | −0.05 | 0 | +0.05 | +0.15 |
 |---|---|---|---|---|---|
-| MLP (log odor) | 0 | 88% | 100% | 4% | 39k |
-| **Bio connectome (log odor)** | 0 | **4%** | **20%** | 4% | **never** |
-| Random connectome | 0 | *training at time of writing* | | | |
+| MLP | −0.87 | −0.11 | 0.00 | +0.09 | +0.87 |
+| Bio connectome | −0.24 | −0.24 | −0.24 | −0.24 | −0.24 |
+| Random connectome | +0.21 | +0.21 | +0.21 | +0.21 | +0.21 |
 
-The first Bio run **did not learn the task within the MLP's 100k-step budget**: training success stayed flat around 10% from start to finish. This is **one seed and one budget**, so it is not a conclusion yet. Plausible explanations we still need to separate:
+The MLP steers toward the stronger side. **Both connectome agents ignore the direction completely**: they learned a blind spiral (mostly forward, always drifting one way), which finds the fruit 15–20% of the time. It is the same shortcut the raw-odor MLP took before the log fix.
 
-- **Weak steering signal after the circuit.** The left/right difference reaches the readout at a much smaller scale than in the MLP; the readout and input gains may need more steps (or a different learning rate) to amplify it.
-- **The constraints themselves** — fixed signs, real edges only, the circuit's heavy inhibition — may make this particular task harder to learn.
-- **Settings copied from the MLP** (learning rate, settling steps, input scaling) were not tuned for this network — deliberately, for fairness, but they may disadvantage it.
+The cause is again **signal size**:
 
-A fair statement for now: *with identical PPO settings and budget, the constrained larval-circuit policy learns this task much more slowly than an unconstrained MLP.* Whether the real wiring beats the shuffled wiring is still open.
+- The biological circuit **does carry the correct steering signal**: with more smell on the left, its left projection neurons go up (+0.0047) and its right ones go down (−0.0022).
+- But the signal is about **20× smaller** than in the MLP's hidden layer, because every neuron starts by averaging its inputs, and several layers of averaging and inhibition dilute the left/right difference.
+- The readout weights only reached 0.15, so the smell difference moves the decision by ~0.003 — effectively nothing. Overall odor strength (distance), about 100× larger, is what PPO picked up instead.
+- The circuit's own connections barely changed during training (median ×1.02).
+
+So the result so far is **"the signal is too weak to learn from with these settings"**, not "fly wiring is bad". Fair fixes, applied identically to Bio and Random:
+
+1. **Stronger initial weights**, so signals are not averaged away layer after layer.
+2. **Normalising the projection-neuron activity** before the decision layer (the same idea that fixed the MLP's input).
+3. **Longer training** (e.g. 1M steps).
+
+Whether the real wiring beats the shuffled wiring is still open; with the left/right-separation caveat above, a side-preserving shuffle is also needed.
 
 ---
 
@@ -191,8 +212,8 @@ A fair statement for now: *with identical PPO settings and budget, the constrain
 
 ## 7. What's next
 
-1. **More seeds for Bio and Random** (at least 3–5 each), and longer budgets (e.g. 500k–1M steps), to see whether the connectome learns late or not at all.
-2. **Diagnose the Bio agent:** check how large the steering signal is at the readout during training; try input scaling or learning rate *applied identically to all agents*.
+1. **Fix the weak steering signal** in the connectome agents (stronger initial weights or normalised readout), identically for Bio and Random.
+2. **More seeds for Bio and Random** (at least 3–5 each), and longer budgets (e.g. 500k–1M steps).
 3. **Side-preserving shuffle** as a second control, to separate "left/right separation" from finer wiring.
 4. **Learning speed** (steps to 80%) as a headline metric in the dashboard.
 5. **Harder, more realistic tasks** — noisier, fainter, patchy (turbulent) odor — where the MLP no longer sits at the ceiling.

@@ -149,8 +149,11 @@ function App() {
   const controller = snapshot?.controller;
   const trained = !!controller && controller.kind !== "random";
   const loadedRun = runs.find((run) => run.id === controller?.run_id);
-  const selectedRun = runs.find((run) => run.id === selectedRunId)
-    ?? runs.find((run) => run.status === "training" || run.status === "evaluating") ?? runs.find(isActive) ?? loadedRun;
+  // Details always belong to the agent tab on the left.
+  const tabRuns = runs.filter((run) => (run.agent ?? "ppo_mlp") === agentTab);
+  const selectedRun = tabRuns.find((run) => run.id === selectedRunId)
+    ?? tabRuns.find((run) => run.status === "training" || run.status === "evaluating") ?? tabRuns.find(isActive)
+    ?? tabRuns.find((run) => run.id === controller?.run_id) ?? tabRuns[0];
 
   const onAgentTab = (kind: string) => {
     setAgentTab(kind);
