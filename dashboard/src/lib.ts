@@ -13,9 +13,12 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const ACTIVE_STATUSES = ["queued", "training", "evaluating"];
 export const isActive = (run?: TrainingRun) => !!run && ACTIVE_STATUSES.includes(run.status);
-export const isReplayable = (run: TrainingRun) => run.checkpoint && ["completed", "stopped"].includes(run.status);
+export const isReplayable = (run: TrainingRun) => run.checkpoint && ["completed", "stopped", "interrupted"].includes(run.status);
+/** Unfinished runs with a saved checkpoint can continue training (then get evaluated). */
+export const canResume = (run: TrainingRun) => run.checkpoint && ["interrupted", "stopped", "failed"].includes(run.status);
 export const pct = (value?: number | null) => (value == null ? "—" : `${Math.round(100 * value)}%`);
-export const shortSteps = (steps: number) => (steps >= 1000 ? `${Math.round(steps / 1000)}k` : `${steps}`);
+export const shortSteps = (steps: number) =>
+  steps >= 1_000_000 ? `${(steps / 1_000_000).toFixed(1)}M` : steps >= 1000 ? `${Math.round(steps / 1000)}k` : `${steps}`;
 export const sensoryLabel = (run: TrainingRun) => (run.sensory_transform === "log" ? "Log odor" : "Raw odor");
 
 export const STATUS_LABELS: Record<string, string> = {

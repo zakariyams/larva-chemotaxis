@@ -14,7 +14,7 @@ import traceback
 import numpy as np
 
 from config import FruitEnvConfig
-from rl.experiment_store import read_json, write_json
+from rl.experiment_store import read_json, replace_file, write_json
 from rl.sensory import SENSORY_TRANSFORMS, features_extractor_kwargs
 
 EVALUATION_POLICIES = ("ppo", "ppo_stochastic", "random")
@@ -42,6 +42,8 @@ class TrainingConfig:
     agent: str = "ppo_mlp"
     # Connectome agents: recurrent settling iterations per environment step (no memory across steps).
     settle_steps: int = 4
+    # Save model.zip at the first rollout end after every this many steps (0 = only at the end).
+    checkpoint_every: int = 250_000
 
     def __post_init__(self):
         if not 0 <= self.seed < 1_000_000:
@@ -58,6 +60,8 @@ class TrainingConfig:
             raise ValueError(f"Agent must be one of {AGENTS}.")
         if not 1 <= self.settle_steps <= 20:
             raise ValueError("settle_steps must be 1-20.")
+        if self.checkpoint_every < 0:
+            raise ValueError("checkpoint_every cannot be negative.")
 
 
 def architecture_label(config: TrainingConfig) -> str:
@@ -91,7 +95,8 @@ def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwarg
     """
     from stable_baselines3 import PPO
     options = asdict(config)
-    for key in ("total_timesteps", "evaluation_episodes", "sensory_transform", "agent", "settle_steps"):
+    for key in ("total_timesteps", "evaluation_episodes", "sensory_transform", "agent", "settle_steps",
+                "checkpoint_every"):
         options.pop(key)
     if config.agent in CONNECTOME_AGENTS and policy == "MlpPolicy" and policy_kwargs is None:
         policy, policy_kwargs = connectome_policy(config)
@@ -101,8 +106,46 @@ def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwarg
     return PPO(policy, env, device="cpu", verbose=0, policy_kwargs=kwargs, **options)
 
 
-def train_run(directory: Path) -> None:
-    """All failures are persisted, including dependency/import failures."""
+EPISODE_FIELDS = ("episode", "timesteps", "reward", "steps", "success")
+
+
+def save_checkpoint(model, directory: Path) -> None:
+    """Write model.zip atomically so a crash mid-save never corrupts the last checkpoint."""
+    partial = directory / "model.partial.zip"
+    model.save(str(partial))
+    replace_file(partial, directory / "model.zip")
+
+
+def load_episode_rows(directory: Path, up_to_timestep: int) -> list[dict]:
+    """Episodes logged up to a checkpoint; later rows belong to discarded training and are dropped."""
+    path = directory / "episodes.csv"
+    if not path.is_file():
+        return []
+    rows = []
+    with path.open(newline="", encoding="utf-8") as file:
+        for record in csv.DictReader(file):
+            if record.get("success") not in ("True", "False") or int(record["timesteps"]) > up_to_timestep:
+                continue
+            rows.append({"episode": len(rows) + 1, "timesteps": int(record["timesteps"]),
+                         "reward": float(record["reward"]), "steps": int(record["steps"]),
+                         "success": record["success"] == "True"})
+    partial = path.with_name("episodes.csv.tmp")
+    with partial.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=EPISODE_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    replace_file(partial, path)
+    return rows
+
+
+def train_run(directory: Path, resume: bool = False) -> None:
+    """All failures are persisted, including dependency/import failures.
+
+    With ``resume``, training continues from the last model.zip checkpoint up to the
+    planned budget, then evaluates as usual. Episode layouts after a resume use a
+    fresh environment seed derived from (seed, checkpoint step), so a resumed run is
+    not bitwise identical to an uninterrupted one.
+    """
     state = read_json(directory / "status.json")
     started = time.monotonic()
     env = None
@@ -135,10 +178,25 @@ def train_run(directory: Path) -> None:
                                            Path(__file__).resolve().parents[1] / "environment" / "odor.py",
                                            Path(__file__).resolve().parents[1] / "config.py"]},
         })
-        env = Monitor(FruitEnv(replace(env_config, seed=settings.seed, render_mode=None)),
-                      info_keywords=("target_reached",))
-        model = build_model(env, settings)
-        episode_rows = []
+        actual_budget = math.ceil(settings.total_timesteps / settings.n_steps) * settings.n_steps
+        if resume and not (directory / "model.zip").is_file():
+            raise ValueError("This run has no checkpoint to resume from.")
+        if resume:
+            from stable_baselines3 import PPO
+            model = PPO.load(str(directory / "model.zip"), device="cpu")
+            start_step = int(model.num_timesteps)
+            env_seed = int(np.random.SeedSequence([settings.seed, start_step]).generate_state(1)[0] % 2**31)
+            env = Monitor(FruitEnv(replace(env_config, seed=env_seed, render_mode=None)),
+                          info_keywords=("target_reached",))
+            model.set_env(env)
+            episode_rows = load_episode_rows(directory, start_step)
+        else:
+            env = Monitor(FruitEnv(replace(env_config, seed=settings.seed, render_mode=None)),
+                          info_keywords=("target_reached",))
+            model = build_model(env, settings)
+            start_step = 0
+            episode_rows = []
+        last_checkpoint = {"step": start_step}
 
         class Progress(BaseCallback):
             def _on_step(self):
@@ -150,8 +208,8 @@ def train_run(directory: Path) -> None:
                                "success": bool(episode["target_reached"])}
                         episode_rows.append(row)
                         with (directory / "episodes.csv").open("a", newline="", encoding="utf-8") as file:
-                            writer = csv.DictWriter(file, fieldnames=list(row))
-                            if len(episode_rows) == 1:
+                            writer = csv.DictWriter(file, fieldnames=EPISODE_FIELDS)
+                            if file.tell() == 0:   # new file (a resumed log already has its header)
                                 writer.writeheader()
                             writer.writerow(row)
                 if self.num_timesteps % 256 == 0:
@@ -162,13 +220,25 @@ def train_run(directory: Path) -> None:
                             history=episode_rows[-100:])
                 return not (directory / "STOP").exists()
 
-        actual_budget = math.ceil(settings.total_timesteps / settings.n_steps) * settings.n_steps
-        publish(status="training", planned_timesteps=actual_budget,
-                parameter_count=sum(p.numel() for p in model.policy.parameters()))
-        model.learn(total_timesteps=settings.total_timesteps, callback=Progress())
-        model.save(str(directory / "model.zip"))
+            def _on_rollout_end(self):
+                every = settings.checkpoint_every
+                if every and self.num_timesteps - last_checkpoint["step"] >= every:
+                    save_checkpoint(self.model, directory)
+                    last_checkpoint["step"] = self.num_timesteps
+                    publish(checkpoint=True, checkpoint_timesteps=self.num_timesteps)
+
+        resumed = {"resumed_from": start_step, "resume_count": state.get("resume_count", 0) + 1,
+                   "message": f"Resumed from the checkpoint at {start_step:,} steps."} if resume else {}
+        publish(status="training", planned_timesteps=actual_budget, timesteps=start_step,
+                episodes=len(episode_rows), history=episode_rows[-100:],
+                parameter_count=sum(p.numel() for p in model.policy.parameters()), **resumed)
+        remaining = actual_budget - start_step
+        if remaining > 0:
+            model.learn(total_timesteps=settings.total_timesteps if not resume else remaining,
+                        callback=Progress(), reset_num_timesteps=not resume)
+        save_checkpoint(model, directory)
         publish(timesteps=model.num_timesteps, episodes=len(episode_rows), history=episode_rows[-100:],
-                checkpoint=True,
+                checkpoint=True, checkpoint_timesteps=model.num_timesteps,
                 recent_success_rate=float(np.mean([r["success"] for r in episode_rows[-100:]])) if episode_rows else None,
                 recent_mean_reward=float(np.mean([r["reward"] for r in episode_rows[-100:]])) if episode_rows else None)
         if (directory / "STOP").exists():

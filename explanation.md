@@ -1,6 +1,6 @@
 # Fruit-fly navigation with reinforcement learning — what we did and what we found
 
-*Status as of 11 September 2026. All numbers below come from saved runs in `data/runs/` unless marked otherwise.*
+*Status as of 12 September 2026. All numbers below come from saved runs in `data/runs/` unless marked otherwise.*
 
 ---
 
@@ -15,6 +15,10 @@ We train agents with reinforcement learning (RL) to find a piece of fruit by sme
 | **MLP** | An ordinary neural network (2 hidden layers of 64 units) — the conventional baseline |
 | **Bio connectome** | The real wiring of the fruit-fly larva's smell circuit, taken from electron-microscopy data |
 | **Random connectome** | The same neurons and the same number of connections per neuron, but shuffled — the control |
+
+![Textbook network versus the larval smell circuit](networks_explained.png)
+
+*Left: a textbook network — neat layers, every unit connected to every unit in the next layer. Right: the real larval smell circuit we train — each dot is an identified neuron, each line a connection seen under the electron microscope (blue excites, red inhibits, grey sign unknown). Both are trained the same way: reinforcement learning adjusts the strength of the existing connections. In the fly circuit no connection can be added and signs cannot flip.*
 
 If the Bio network learns better or faster than the shuffled one, the *specific* wiring that evolution produced carries useful structure. If not, that is a result too.
 
@@ -132,6 +136,23 @@ With log input, every seed solves the task, takes ~33 steps to the fruit (the ha
 
 Other facts established: rows are the sending neuron and columns the receiving one (e.g. ORN 42a → its PN: 117 synapses, 0 back); the combined circuit has 29,480 synapses and 3,981 connections; about 70% of the neurons' inputs come from inside the circuit (the rest are from neurons outside the data).
 
+### From the published data to our network
+
+![From the published spreadsheet to the trainable network](connectome_pipeline.png)
+
+*(1) The raw supplementary table: synapse counts between neurons, one table per side. (2) Both sides joined into one circuit of 160 neurons. (3) The 140-neuron network we train, plugged into the game. The orange numbers are the eight changes we made:*
+
+1. *Merged 7 neurons per side that were stored as separate dendrite and axon halves.*
+2. *Joined the left and right tables into one brain.*
+3. *Removed 20 neurons outside the core smell circuit (12 taste-area, 2 descending, 6 neuromodulatory); kept all 3,124 connections among the other 140.*
+4. *Added excite/inhibit signs from the paper; 30 neurons with unknown sign learn it.*
+5. *Turned synapse counts into starting connection strengths.*
+6. *Connected the game's left and right smell readings to the 21 left and 21 right smell-receptor neurons.*
+7. *Added a learned decision layer from the 70 projection neurons to forward / left / right.*
+8. *Ran it as a network: the signal spreads through the circuit 4 times per game step, then resets (no memory).*
+
+*Which neurons connect to which is exactly as published — that wiring is what we test. Everything we added is identical for the shuffled control.*
+
 ### Excitation and inhibition (from the paper)
 
 - ORNs and uPNs: **excitatory**
@@ -196,6 +217,24 @@ So the result so far is **"the signal is too weak to learn from with these setti
 
 Whether the real wiring beats the shuffled wiring is still open; with the left/right-separation caveat above, a side-preserving shuffle is also needed.
 
+### Overnight: a 100× longer run
+
+To test the "too little training" explanation, the Bio agent (seed 0, log odor) was trained for up to 10 million steps overnight. Training success, measured while it learned (sampled actions):
+
+| Training steps | Success | Average steps to fruit |
+|---|---|---|
+| 0 – 1.0 M | 15–19% (blind spiral) | ~90 |
+| 1.0 – 1.5 M | 30% | 94 |
+| 1.5 – 2.0 M | **65%** — it starts steering | 85 |
+| 2.0 – 9.0 M | 72–76% (plateau) | ~77 |
+
+- **The fly circuit can learn to navigate by smell.** Around 1.3 M steps it broke out of the blind spiral; its best stretch was 49 successes in 50 episodes.
+- **It learns far more slowly than the MLP:** it first reached 80% (rolling 50 episodes) at 1.7 M steps, against 39–68 k for the MLP — roughly **25–40× slower** — and it plateaus around 75% with less direct paths (~77 steps to the fruit versus ~33).
+- **Caveats:** these are training-time numbers, not the held-out test; it is one seed; and the Random connectome has so far only trained for 100 k steps, so Bio versus Random is still untested at this budget.
+- **The run did not finish.** The process stopped at 8.99 M of 10 M steps (probably the computer slept or restarted). The code only saved the network at the end, so the trained network was lost; the episode log survived. This is why periodic checkpoints and resuming were added next.
+
+**Summary for now:** the larval smell circuit, used as a network, *can* learn odor navigation, but with identical settings it needs about 25× more experience than an ordinary network and ends less accurate. Fixing the weak left/right signal is the most promising way to close that gap before the fair Bio-versus-Random comparison.
+
 ---
 
 ## 6. The tools we built
@@ -212,13 +251,14 @@ Whether the real wiring beats the shuffled wiring is still open; with the left/r
 
 ## 7. What's next
 
-1. **Fix the weak steering signal** in the connectome agents (stronger initial weights or normalised readout), identically for Bio and Random.
-2. **More seeds for Bio and Random** (at least 3–5 each), and longer budgets (e.g. 500k–1M steps).
-3. **Side-preserving shuffle** as a second control, to separate "left/right separation" from finer wiring.
-4. **Learning speed** (steps to 80%) as a headline metric in the dashboard.
-5. **Harder, more realistic tasks** — noisier, fainter, patchy (turbulent) odor — where the MLP no longer sits at the ceiling.
-6. **A reserved final test set**, never looked at while developing, for the definitive comparison.
-7. **The adult male connectome** once the larval pipeline gives clear answers.
+1. **Periodic checkpoints and resume**, so long runs survive sleep or crashes (done after the overnight run; see TRAINING.md).
+2. **Fix the weak steering signal** in the connectome agents (stronger initial weights or normalised readout), identically for Bio and Random.
+3. **More seeds for Bio and Random** (at least 3–5 each) with the same long budget (the overnight run shows ~2 M steps are needed today).
+4. **Side-preserving shuffle** as a second control, to separate "left/right separation" from finer wiring.
+5. **Learning speed** (steps to 80%) as a headline metric in the dashboard.
+6. **Harder, more realistic tasks** — noisier, fainter, patchy (turbulent) odor — where the MLP no longer sits at the ceiling.
+7. **A reserved final test set**, never looked at while developing, for the definitive comparison.
+8. **The adult male connectome** once the larval pipeline gives clear answers.
 
 ---
 

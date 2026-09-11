@@ -11,6 +11,8 @@ function runSummary(run: TrainingRun) {
     return `Training ${Math.round((100 * run.timesteps) / Math.max(1, run.planned_timesteps))}%`;
   }
   if (run.grade) return `${pct(run.grade.policy_success)} vs ${pct(run.grade.random_success)} random`;
+  if (run.checkpoint && run.checkpoint_timesteps != null && run.checkpoint_timesteps < run.planned_timesteps)
+    return `${STATUS_LABELS[run.status] ?? run.status} · saved at ${shortSteps(run.checkpoint_timesteps)}, can resume`;
   return run.checkpoint ? `${STATUS_LABELS[run.status] ?? run.status} · not evaluated` : STATUS_LABELS[run.status] ?? run.status;
 }
 

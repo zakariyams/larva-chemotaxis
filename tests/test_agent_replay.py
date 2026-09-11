@@ -25,10 +25,13 @@ def trained_run(tmp_path):
     return run_id
 
 
-def test_agent_catalog_lists_planned_connectomes():
-    agents = {agent["id"]: agent for agent in client.get("/api/agents").json()["agents"]}
-    assert agents["random"]["status"] == agents["ppo_mlp"]["status"] == "ready"
-    assert agents["ppo_bio"]["status"] == agents["ppo_random_graph"]["status"] == "planned"
+def test_agent_catalog_readiness_follows_connectome_data(monkeypatch):
+    import agents.catalog as catalog
+    for available, expected in ((True, "ready"), (False, "planned")):
+        monkeypatch.setattr(catalog, "connectome_data_available", lambda: available)
+        agents = {agent["id"]: agent for agent in client.get("/api/agents").json()["agents"]}
+        assert agents["random"]["status"] == agents["ppo_mlp"]["status"] == "ready"
+        assert agents["ppo_bio"]["status"] == agents["ppo_random_graph"]["status"] == expected
 
 
 def test_replay_saved_checkpoint_in_arena(tmp_path, monkeypatch):

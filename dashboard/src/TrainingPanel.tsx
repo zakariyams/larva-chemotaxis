@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download, FlaskConical, Play, RotateCcw, Square, Trash2 } from "lucide-react";
 import type { AgentKind, EnvironmentConfig, EvalSummary, TrainingRun } from "./types";
-import { GRADE_HELP, STATUS_LABELS, api, isActive, pct, sensoryLabel } from "./lib";
+import { GRADE_HELP, STATUS_LABELS, api, canResume, isActive, pct, sensoryLabel, shortSteps } from "./lib";
 
 type Sensory = "log" | "linear" | "both";
 type CurvePoint = { t: number; success: number; reward: number };
@@ -56,7 +56,9 @@ function EvalTable({ run }: { run: TrainingRun }) {
   </table>;
 }
 
-function RunDetails({ run, busy, onDelete, onTrainAgain }: { run: TrainingRun; busy: boolean; onDelete: () => void; onTrainAgain: () => void }) {
+function RunDetails({ run, busy, onDelete, onTrainAgain, onResume }: {
+  run: TrainingRun; busy: boolean; onDelete: () => void; onTrainAgain: () => void; onResume: () => void;
+}) {
   const link = (name: string) => `/api/training/runs/${run.id}/files/${name}`;
   const grade = run.grade;
   return <section className="run-details">
@@ -69,6 +71,11 @@ function RunDetails({ run, busy, onDelete, onTrainAgain }: { run: TrainingRun; b
       <small> ({grade.mode === "sampled" ? "sampled actions" : "most-likely action"}{grade.low_confidence ? " · few test episodes" : ""})</small>
     </p>}
     {isActive(run) && <progress className="training-progress" value={run.timesteps} max={run.planned_timesteps} aria-label="Training progress" />}
+    {canResume(run) && <div className="resume-card">
+      <span>{STATUS_LABELS[run.status] ?? run.status} at {shortSteps(run.timesteps)} of {shortSteps(run.planned_timesteps)} steps.
+        {run.checkpoint_timesteps != null ? ` Last checkpoint: ${shortSteps(run.checkpoint_timesteps)}.` : ""}</span>
+      <button className="icon-control" onClick={onResume} disabled={busy}><Play size={13} /> Resume</button>
+    </div>}
     <LearningCurve run={run} />
     {run.evaluation ? <EvalTable run={run} /> : !isActive(run) && <p className="panel-note">Not evaluated.</p>}
     {run.status === "failed" && run.message && <p className="error-banner">{run.message}</p>}
@@ -127,6 +134,12 @@ export function TrainPanel({ agent, runs, available, config, hasDraftChanges, se
   const trainAgain = (run: TrainingRun) => train({ environment: run.environment, total_timesteps: run.planned_timesteps,
     seeds: [run.training_seed ?? 0], evaluation_episodes: run.evaluation_episodes, sensory_transform: run.sensory_transform === "log" ? "log" : "linear",
     agent: run.agent ?? "ppo_mlp" });
+  const resume = async (run: TrainingRun) => {
+    setPending(true); setError(null);
+    try { await api(`/api/training/runs/${run.id}/resume`, { method: "POST", body: "{}" }); onStarted(run.id); }
+    catch (caught) { setError((caught as Error).message); }
+    finally { setPending(false); }
+  };
   const stop = async () => {
     if (!current) return;
     setPending(true);
@@ -160,7 +173,8 @@ export function TrainPanel({ agent, runs, available, config, hasDraftChanges, se
       <small className="panel-note">{!seeds ? "Enter seeds as numbers, e.g. 0, 1, 2." : count > 20 ? "At most 20 runs at once." : blocked ?? `About ${minutes} min in the background. Uses the current arena.`}</small>
     </form>}
     {error && <p className="error-banner" role="alert">{error}</p>}
-    {selected ? <RunDetails run={selected} busy={pending || !!current} onDelete={() => onDelete(selected)} onTrainAgain={() => void trainAgain(selected)} />
+    {selected ? <RunDetails run={selected} busy={pending || !!current} onDelete={() => onDelete(selected)}
+      onTrainAgain={() => void trainAgain(selected)} onResume={() => void resume(selected)} />
       : <p className="panel-note">Select a run on the left to see its grade, learning curve and test results.</p>}
   </section>;
 }

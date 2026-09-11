@@ -8,7 +8,7 @@ from rl.experiment_store import RUNS, write_json
 from rl.ppo_training import TrainingConfig, architecture_label, initial_status, train_run
 
 
-def run_batch(directories) -> bool:
+def run_batch(directories, resume: bool = False) -> bool:
     """Train prepared runs in order; runs stopped while waiting are cancelled."""
     from rl.experiment_store import read_json
     ok = True
@@ -19,8 +19,8 @@ def run_batch(directories) -> bool:
             write_json(directory / "status.json", state)
             print(f"{directory.name}: cancelled", flush=True)
             continue
-        print(f"{directory.name}: training", flush=True)
-        train_run(directory)
+        print(f"{directory.name}: {'resuming' if resume else 'training'}", flush=True)
+        train_run(directory, resume=resume)
         state = read_json(directory / "status.json")
         print(f"{directory.name}: {state['status']}: {state.get('message', '')}", flush=True)
         ok = ok and state["status"] != "failed"
@@ -30,6 +30,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", type=Path, nargs="+",
                         help="Prepared run directories (worker mode); trained one after another")
+    parser.add_argument("--resume", action="store_true",
+                        help="Continue --run-dir runs from their last model.zip checkpoint")
     parser.add_argument("--steps", type=int, default=100_000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--evaluation-episodes", type=int, default=50)
@@ -50,5 +52,5 @@ if __name__ == "__main__":
         write_json(directory / "status.json", initial_status(run_id, settings))
         print(f"Run artifacts: {directory}", flush=True)
         directories = [directory]
-    if not run_batch(directories):
+    if not run_batch(directories, resume=args.resume):
         raise SystemExit(1)

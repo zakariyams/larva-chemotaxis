@@ -209,6 +209,45 @@ def stop_run(run_id: str):
     return {"message": "Stop requested. Waiting for the worker to save its checkpoint."}
 
 
+RESUMABLE = {"interrupted", "stopped", "failed"}
+
+
+@router.post("/runs/{run_id}/resume")
+def resume_run(run_id: str):
+    """Continue an interrupted, stopped or failed run from its last checkpoint, then evaluate."""
+    with lock:
+        directory = get_directory(run_id)
+        snapshot = run_snapshot(directory / "status.json")
+        if snapshot["status"] not in RESUMABLE:
+            raise HTTPException(409, f"Only interrupted, stopped or failed runs can be resumed (this one is {snapshot['status']}).")
+        if not (directory / "model.zip").is_file():
+            raise HTTPException(409, "This run has no saved checkpoint to resume from.")
+        if any(process.poll() is None for process in workers.values()) or any(
+                run_snapshot(path)["status"] in store.ACTIVE for path in store.RUNS.glob("*/status.json")):
+            raise HTTPException(409, "Another training run is active. Wait for it or stop it first.")
+        if find_spec("stable_baselines3") is None:
+            raise HTTPException(503, "Install project requirements to enable PPO training.")
+        (directory / "STOP").unlink(missing_ok=True)
+        state = store.read_json(directory / "status.json")
+        state.update(status="queued", message="Resuming from the last checkpoint.", managed_by_api=True,
+                     server_pid=os.getpid())
+        store.write_json(directory / "status.json", state)
+        try:
+            with (directory / "worker.log").open("a", encoding="utf-8") as log:
+                process = subprocess.Popen(
+                    [sys.executable, "-m", "experiments.train_ppo", "--resume", "--run-dir", str(directory)],
+                    cwd=store.ROOT, stdout=log, stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+        except OSError as exc:
+            state.update(status="failed", message=str(exc))
+            store.write_json(directory / "status.json", state)
+            raise HTTPException(500, "Could not start training worker.") from exc
+        workers[run_id] = process
+        state["worker_pid"] = process.pid
+        store.write_json(directory / "status.json", state)
+        return state
+
+
 def remove_run_directory(directory):
     from dashboard_api import forget_policy
     forget_policy(directory)

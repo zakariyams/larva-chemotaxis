@@ -59,8 +59,10 @@ Run a fresh baseline using the default arena:
 ```
 
 The command prints a new artifact directory. `--run-dir` is the internal worker
-entry point for an already prepared directory; do not use it to resume completed
-runs because it would overwrite files. Do not run CLI training concurrently with
+entry point for an already prepared directory; do not use it on completed runs
+because it would overwrite files. To continue an interrupted or stopped run from its
+last checkpoint, use the dashboard's **Resume** button or
+`.venv\Scripts\python.exe -m experiments.train_ppo --resume --run-dir data\runs\<id>`. Do not run CLI training concurrently with
 dashboard training; the dashboard's single-worker guard controls API jobs only.
 
 For inference, instantiate `agents.ppo_agent.PPOAgent`, call `load()` on the saved
@@ -149,16 +151,29 @@ Every run has a UUID directory under `data/runs/`, ignored by Git:
 | `status.json` | Phase, collected steps, progress, recent metrics, final summary |
 | `versions.json` | Python/platform, library versions, hashes of core training/environment sources |
 | `episodes.csv` | Completed training episodes: reward, steps, success, timestep |
-| `model.zip` | SB3 policy, value network, optimizer and saved algorithm state |
+| `model.zip` | SB3 policy, value network, optimizer and algorithm state; refreshed every `checkpoint_every` steps and at the end |
+| `model.partial.zip` | Transient file while a checkpoint is being written; renamed over `model.zip` |
 | `evaluation.json` | PPO/random aggregate metrics and all episode seeds/outcomes |
 | `worker.log` | Dashboard worker stdout/stderr |
 | `error.log` | Exception traceback, when a worker fails |
 | `STOP` | Cooperative cancellation request |
 
-JSON files are replaced atomically so polling cannot read half-written documents.
-Checkpoint is saved after learning returns, including a cooperative stop; there
-are no periodic crash-recovery checkpoints. A hard process kill before saving may
-lose the model while preserving completed episode rows. Library versions and source
+JSON files and checkpoints are replaced atomically (with retries while Windows
+briefly locks a file), so polling never reads half-written documents and a crash
+mid-save keeps the previous checkpoint.
+
+### Checkpoints and resuming
+
+`model.zip` is saved at the first rollout end after every `checkpoint_every` steps
+(default 250,000; 0 = only at the end) and when learning finishes or is stopped.
+`status.json` records `checkpoint_timesteps`. A run that was interrupted (computer
+slept, crashed, restarted), stopped, or failed after saving can be resumed:
+training reloads the last checkpoint, drops episode rows logged after it, continues
+to the planned budget and then runs the normal held-out evaluation. Resumed runs
+record `resumed_from` and `resume_count`. After a resume the training environment
+uses a new seed derived from (training seed, checkpoint step), so a resumed run is
+not bitwise identical to an uninterrupted one; the evaluation seeds are unchanged.
+Interrupted runs with a checkpoint can be replayed in the arena up to that point. Library versions and source
 hashes support auditability; exact bitwise reproducibility across machines is not promised.
 CLI runs do not create `worker.log` because stdout remains in the terminal.
 
@@ -214,6 +229,7 @@ prints a comparison and writes `data/runtime/sensory_comparison.json`.
 | `GET /api/training/runs` | Dependency availability and persisted run summaries |
 | `POST /api/training/runs` | Queue runs (`seeds`, `sensory_transform` log/linear/both) in one worker |
 | `POST /api/training/runs/{id}/stop` | Request checkpoint and cancellation |
+| `POST /api/training/runs/{id}/resume` | Continue an interrupted, stopped or failed run from its checkpoint |
 | `GET /api/training/runs/{id}/files/{name}` | Download an allowlisted artifact |
 | `DELETE /api/training/runs/{id}` | Delete one inactive run and its files |
 | `DELETE /api/training/runs` | Delete all runs (refused while one is active) |

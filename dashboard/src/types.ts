@@ -108,6 +108,8 @@ export interface TrainingRun {
   batch_id?: string;
   batch_index?: number;
   batch_size?: number;
+  checkpoint_timesteps?: number;
+  resume_count?: number;
 }
 
 export interface AgentKind {
