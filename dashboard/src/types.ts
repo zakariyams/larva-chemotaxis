@@ -42,9 +42,78 @@ export interface EnvironmentSnapshot {
   sensors: SensorSnapshot | null;
   arena: { width: number; height: number };
   observation: number[];
+  controller?: Controller;
+}
+
+export interface Controller {
+  kind: string;
+  label: string;
+  run_id: string | null;
+  deterministic: boolean;
+  sensory_transform?: string;
+}
+
+export interface AgentSelection {
+  kind: string;
+  runId: string | null;
+  deterministic: boolean;
 }
 
 export interface TrailPoint {
   x: number;
   y: number;
+}
+
+export interface EvalSummary {
+  episodes: number;
+  success_rate: number;
+  mean_reward: number;
+  mean_steps: number;
+  successful_mean_steps: number | null;
+}
+
+export interface Grade {
+  level: "bad" | "good" | "really_good";
+  label: string;
+  skill: number;
+  mode: "sampled" | "most_likely";
+  policy_success: number;
+  policy_reward: number;
+  random_success: number;
+  random_reward: number;
+  random_episodes: number;
+  low_confidence: boolean;
+}
+
+export interface TrainingRun {
+  id: string;
+  status: string;
+  created_at: string;
+  timesteps: number;
+  planned_timesteps: number;
+  episodes: number;
+  elapsed_seconds: number;
+  checkpoint: boolean;
+  message?: string;
+  recent_success_rate?: number | null;
+  evaluation_done: number;
+  evaluation_episodes: number;
+  parameter_count?: number;
+  evaluation?: { ppo: EvalSummary; ppo_stochastic?: EvalSummary; random: EvalSummary };
+  agent?: string;
+  sensory_transform?: string;
+  training_seed?: number;
+  environment?: EnvironmentConfig | null;
+  grade?: Grade | null;
+  batch_id?: string;
+  batch_index?: number;
+  batch_size?: number;
+}
+
+export interface AgentKind {
+  id: string;
+  label: string;
+  status: "ready" | "planned";
+  trainable: boolean;
+  description: string;
 }

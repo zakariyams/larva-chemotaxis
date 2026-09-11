@@ -15,6 +15,13 @@ import numpy as np
 
 from config import FruitEnvConfig
 from rl.experiment_store import read_json, write_json
+from rl.sensory import SENSORY_TRANSFORMS, features_extractor_kwargs
+
+EVALUATION_POLICIES = ("ppo", "ppo_stochastic", "random")
+# Agents differ only in the actor network; environment, sensory stage, critic,
+# rewards, PPO settings, budget and evaluation are identical.
+AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph")
+CONNECTOME_AGENTS = {"ppo_bio": "bio", "ppo_random_graph": "random"}
 
 
 @dataclass(frozen=True)
@@ -30,6 +37,11 @@ class TrainingConfig:
     gae_lambda: float = 0.95
     clip_range: float = 0.2
     ent_coef: float = 0.01
+    # Fixed, parameter-free sensory stage applied before any policy network.
+    sensory_transform: str = "log"
+    agent: str = "ppo_mlp"
+    # Connectome agents: recurrent settling iterations per environment step (no memory across steps).
+    settle_steps: int = 4
 
     def __post_init__(self):
         if not 0 <= self.seed < 1_000_000:
@@ -40,17 +52,53 @@ class TrainingConfig:
             raise ValueError("Evaluation must contain 1–1000 episodes.")
         if self.n_steps < 2 or self.batch_size < 2 or self.n_steps % self.batch_size:
             raise ValueError("Rollout size must be divisible by batch size (both >= 2).")
+        if self.sensory_transform not in SENSORY_TRANSFORMS:
+            raise ValueError(f"Sensory transform must be one of {SENSORY_TRANSFORMS}.")
+        if self.agent not in AGENTS:
+            raise ValueError(f"Agent must be one of {AGENTS}.")
+        if not 1 <= self.settle_steps <= 20:
+            raise ValueError("settle_steps must be 1-20.")
+
+
+def architecture_label(config: TrainingConfig) -> str:
+    sensory = "log-odor sensory stage" if config.sensory_transform == "log" else "linear odor input"
+    if config.agent == "ppo_bio":
+        actor = (f"Berck 2016 larval antennal-lobe actor (140 neurons, real edges, Dale signs, "
+                 f"{config.settle_steps} settling steps, PN readout)")
+    elif config.agent == "ppo_random_graph":
+        actor = (f"degree-preserving shuffled antennal-lobe actor (graph seed {config.seed}, "
+                 f"{config.settle_steps} settling steps, PN readout)")
+    else:
+        return f"MlpPolicy: {sensory}; separate 64x64 Tanh actor and critic"
+    return f"{actor}; {sensory}; 64x64 Tanh MLP critic"
+
+
+def connectome_policy(config: TrainingConfig):
+    """Policy class and kwargs for a connectome agent. The shuffle seed is the training seed."""
+    from connectome.graph import build_graph
+    from connectome.policy import ConnectomePolicy
+
+    graph = build_graph(CONNECTOME_AGENTS[config.agent], seed=config.seed)
+    return ConnectomePolicy, {"graph": graph, "settle_steps": config.settle_steps}
 
 
 def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwargs=None):
-    """Inject a future graph policy here without changing the PPO algorithm."""
+    """Inject a future graph policy here without changing the PPO algorithm.
+
+    The configured sensory stage is added to any supplied ``policy_kwargs`` unless
+    the caller sets ``features_extractor_class`` explicitly, so connectome and
+    randomized policies receive exactly the same transformed odor input.
+    """
     from stable_baselines3 import PPO
     options = asdict(config)
-    for key in ("total_timesteps", "evaluation_episodes"):
+    for key in ("total_timesteps", "evaluation_episodes", "sensory_transform", "agent", "settle_steps"):
         options.pop(key)
-    return PPO(policy, env, device="cpu", verbose=0,
-               policy_kwargs=policy_kwargs or {"net_arch": {"pi": [64, 64], "vf": [64, 64]}},
-               **options)
+    if config.agent in CONNECTOME_AGENTS and policy == "MlpPolicy" and policy_kwargs is None:
+        policy, policy_kwargs = connectome_policy(config)
+    kwargs = dict(policy_kwargs) if policy_kwargs is not None else {"net_arch": {"pi": [64, 64], "vf": [64, 64]}}
+    for key, value in features_extractor_kwargs(config.sensory_transform).items():
+        kwargs.setdefault(key, value)
+    return PPO(policy, env, device="cpu", verbose=0, policy_kwargs=kwargs, **options)
 
 
 def train_run(directory: Path) -> None:
@@ -137,13 +185,17 @@ def train_run(directory: Path) -> None:
                     return
                 # A separate explicit seed namespace; never used for training resets.
                 eval_seed = 1_000_000_000 + settings.seed * 1000 + index
-                for label in ("ppo", "random"):
+                for label in EVALUATION_POLICIES:
                     obs, _ = evaluation_env.reset(seed=eval_seed)
                     rng = np.random.default_rng(eval_seed + 1)
+                    # Sampled PPO actions draw from torch's generator; reseed per episode.
+                    torch.manual_seed(eval_seed + 2)
                     reward_sum = 0.0
                     for step in range(1, env_config.max_steps + 1):
                         if label == "ppo":
                             action, _ = model.predict(obs, deterministic=True)
+                        elif label == "ppo_stochastic":
+                            action, _ = model.predict(obs, deterministic=False)
                         else:
                             action = rng.integers(3)
                         obs, reward, terminated, truncated, _ = evaluation_env.step(int(action))
@@ -156,7 +208,7 @@ def train_run(directory: Path) -> None:
         finally:
             evaluation_env.close()
         summary = {}
-        for label in ("ppo", "random"):
+        for label in EVALUATION_POLICIES:
             rows = [r for r in results if r["policy"] == label]
             successes = [r["steps"] for r in rows if r["success"]]
             summary[label] = {"episodes": len(rows), "success_rate": float(np.mean([r["success"] for r in rows])),

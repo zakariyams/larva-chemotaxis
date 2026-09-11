@@ -5,29 +5,50 @@ from pathlib import Path
 from uuid import uuid4
 from config import FruitEnvConfig
 from rl.experiment_store import RUNS, write_json
-from rl.ppo_training import TrainingConfig, initial_status, train_run
+from rl.ppo_training import TrainingConfig, architecture_label, initial_status, train_run
+
+
+def run_batch(directories) -> bool:
+    """Train prepared runs in order; runs stopped while waiting are cancelled."""
+    from rl.experiment_store import read_json
+    ok = True
+    for directory in directories:
+        state = read_json(directory / "status.json")
+        if (directory / "STOP").exists() and state["status"] == "queued":
+            state.update(status="stopped", message="Cancelled before training started.")
+            write_json(directory / "status.json", state)
+            print(f"{directory.name}: cancelled", flush=True)
+            continue
+        print(f"{directory.name}: training", flush=True)
+        train_run(directory)
+        state = read_json(directory / "status.json")
+        print(f"{directory.name}: {state['status']}: {state.get('message', '')}", flush=True)
+        ok = ok and state["status"] != "failed"
+    return ok
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-dir", type=Path, help="Existing prepared run directory (worker mode)")
+    parser.add_argument("--run-dir", type=Path, nargs="+",
+                        help="Prepared run directories (worker mode); trained one after another")
     parser.add_argument("--steps", type=int, default=100_000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--evaluation-episodes", type=int, default=50)
+    parser.add_argument("--agent", choices=["ppo_mlp", "ppo_bio", "ppo_random_graph"], default="ppo_mlp")
+    parser.add_argument("--sensory-transform", choices=["log", "linear"], default="log",
+                        help="Fixed odor transduction before the policy; 'linear' is the pre-fix ablation")
     args = parser.parse_args()
-    directory = args.run_dir
-    if directory is None:
+    directories = args.run_dir
+    if directories is None:
         settings = TrainingConfig(total_timesteps=args.steps, seed=args.seed,
-                                  evaluation_episodes=args.evaluation_episodes)
+                                  evaluation_episodes=args.evaluation_episodes,
+                                  sensory_transform=args.sensory_transform, agent=args.agent)
         run_id = uuid4().hex
         directory = RUNS / run_id
         directory.mkdir(parents=True)
-        write_json(directory / "config.json", {"environment": asdict(FruitEnvConfig(seed=args.seed)),
-                   "training": asdict(settings), "architecture": "MlpPolicy: separate 64x64 Tanh actor and critic", "device": "cpu"})
+        write_json(directory / "config.json", {"agent": args.agent, "environment": asdict(FruitEnvConfig(seed=args.seed)),
+                   "training": asdict(settings), "architecture": architecture_label(settings), "device": "cpu"})
         write_json(directory / "status.json", initial_status(run_id, settings))
         print(f"Run artifacts: {directory}", flush=True)
-    train_run(directory)
-    from rl.experiment_store import read_json
-    state = read_json(directory / "status.json")
-    print(f"{state['status']}: {state.get('message', '')}", flush=True)
-    if state["status"] == "failed":
+        directories = [directory]
+    if not run_batch(directories):
         raise SystemExit(1)

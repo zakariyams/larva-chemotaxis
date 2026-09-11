@@ -6,13 +6,16 @@ from agents.base_agent import BaseAgent, Observation
 
 
 class PPOAgent(BaseAgent):
-    def __init__(self, model: Any = None) -> None:
+    def __init__(self, model: Any = None, deterministic: bool = True) -> None:
         self.model = model
+        # True: most-likely action. False: sample from the policy distribution,
+        # which escapes loops a memoryless argmax policy cannot (e.g. facing a wall).
+        self.deterministic = deterministic
 
     def act(self, observation: Observation) -> int:
         if self.model is None:
             raise RuntimeError("Load a PPO checkpoint before acting.")
-        action, _ = self.model.predict(observation, deterministic=True)
+        action, _ = self.model.predict(observation, deterministic=self.deterministic)
         return int(action)
 
     def observe(self, observation, action, reward, next_observation, done) -> None:

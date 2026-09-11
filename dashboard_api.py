@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from importlib.util import find_spec
+import math
 from pathlib import Path
 from threading import RLock
 from typing import Literal
@@ -13,9 +15,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from agents import RandomAgent
+from agents import BaseAgent, RandomAgent
+from agents.catalog import AGENT_KINDS, agent_kinds, ready_trained_agents
 from config import FruitEnvConfig
 from environment import FruitEnv
+from rl import experiment_store as store
 
 
 class EnvironmentConfigPayload(BaseModel):
@@ -36,9 +40,14 @@ class EnvironmentConfigPayload(BaseModel):
     step_penalty: float = Field(-0.01, ge=-10.0, le=10.0)
     seed: int | None = Field(42, ge=0, le=2_147_483_647)
 
-    def to_environment_config(self) -> FruitEnvConfig:
-        import math
+    @classmethod
+    def from_environment_config(cls, values: dict) -> dict:
+        """Browser-shaped settings from a saved ``FruitEnvConfig`` dictionary."""
+        payload = {name: values[name] for name in cls.model_fields if name in values}
+        payload["turn_angle_degrees"] = round(math.degrees(values["turn_angle"]), 6)
+        return payload
 
+    def to_environment_config(self) -> FruitEnvConfig:
         return FruitEnvConfig(
             arena_width=self.arena_width,
             arena_height=self.arena_height,
@@ -65,16 +74,26 @@ class ResetPayload(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
 
 
+class AgentPayload(BaseModel):
+    kind: str = "random"
+    run_id: str | None = None
+    deterministic: bool = False
+
+
+RANDOM_CONTROLLER = {"kind": "random", "label": "Random", "run_id": None, "deterministic": False}
+
+
 @dataclass(slots=True)
 class DashboardSession:
     env: FruitEnv
-    agent: RandomAgent
+    agent: BaseAgent
     observation: object
     episode: int = 1
     total_reward: float = 0.0
     terminated: bool = False
     truncated: bool = False
     last_reward: float = 0.0
+    controller: dict = field(default_factory=lambda: dict(RANDOM_CONTROLLER))
 
 
 app = FastAPI(title="Drosophila Navigation Lab", version="1.0.0")
@@ -93,6 +112,75 @@ _sessions_lock = RLock()
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ready"}
+
+
+@app.get("/api/agents")
+def list_agents() -> dict[str, object]:
+    return {"agents": agent_kinds(), "training_available": find_spec("stable_baselines3") is not None}
+
+
+_policy_cache: dict[tuple[str, int], object] = {}
+
+
+def _load_policy(run_id: str):
+    """Load a saved checkpoint once per file version; inference only."""
+    try:
+        directory = store.run_path(run_id)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    model_path = directory / "model.zip"
+    if not model_path.is_file():
+        raise HTTPException(status_code=409, detail="This run has no saved policy checkpoint.")
+    key = (str(model_path), model_path.stat().st_mtime_ns)
+    if key not in _policy_cache:
+        from agents.ppo_agent import PPOAgent
+
+        loader = PPOAgent()
+        loader.load(model_path)
+        while len(_policy_cache) >= 4:
+            _policy_cache.pop(next(iter(_policy_cache)))
+        _policy_cache[key] = loader.model
+    return _policy_cache[key], store.read_json(directory / "config.json")
+
+
+def forget_policy(directory) -> None:
+    """Drop cached checkpoints under ``directory`` (called before deleting a run)."""
+    prefix = str(directory)
+    for key in [key for key in _policy_cache if key[0].startswith(prefix)]:
+        _policy_cache.pop(key, None)
+
+
+@app.post("/api/sessions/{session_id}/agent")
+def set_session_agent(session_id: str, payload: AgentPayload) -> dict[str, object]:
+    """Choose who drives the arena: the random agent or a saved trained policy."""
+    if payload.kind == "random":
+        agent, controller = None, dict(RANDOM_CONTROLLER)
+    elif payload.kind in ready_trained_agents():
+        if payload.run_id is None:
+            raise HTTPException(status_code=422, detail="Select a saved run for this agent.")
+        if find_spec("stable_baselines3") is None:
+            raise HTTPException(status_code=503, detail="Install project requirements to replay trained policies.")
+        model, manifest = _load_policy(payload.run_id)
+        if manifest.get("agent", "ppo_mlp") != payload.kind:
+            raise HTTPException(status_code=422, detail="This run was trained for a different agent.")
+        from agents.ppo_agent import PPOAgent
+
+        agent = PPOAgent(model, deterministic=payload.deterministic)
+        label = next(kind["label"] for kind in AGENT_KINDS if kind["id"] == payload.kind)
+        controller = {"kind": payload.kind, "label": label, "run_id": payload.run_id,
+                      "deterministic": payload.deterministic,
+                      "sensory_transform": manifest.get("training", {}).get("sensory_transform", "linear")}
+    else:
+        raise HTTPException(status_code=422, detail=f"Agent {payload.kind!r} is not available yet.")
+    with _sessions_lock:
+        session = _get_session(session_id)
+        if agent is None:
+            agent = RandomAgent(session.env.action_space, seed=session.env.config.seed)
+        elif session.env.config.observation_mode != "odor":
+            raise HTTPException(status_code=409, detail="Trained policies read bilateral odor. Select Bilateral odor and apply.")
+        session.agent = agent
+        session.controller = controller
+        return _snapshot(session_id, session)
 
 
 @app.post("/api/sessions", status_code=status.HTTP_201_CREATED)
@@ -198,6 +286,7 @@ def _snapshot(session_id: str, session: DashboardSession) -> dict[str, object]:
         "sensors": state["sensors"],
         "arena": {"width": config.arena_width, "height": config.arena_height},
         "observation": session.observation.tolist(),  # type: ignore[union-attr]
+        "controller": session.controller,
     }
 
 

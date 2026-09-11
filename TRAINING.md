@@ -6,40 +6,49 @@ The dashboard keeps training separate from the random-agent arena preview.
 
 ## Start from the dashboard
 
-1. Install dependencies in the project virtual environment:
-   `.venv\Scripts\python.exe -m pip install -r requirements.txt`.
+1. Install dependencies: `.venv\Scripts\python.exe -m pip install -r requirements.txt`.
    `requirements-lock.txt` records the exact Windows/Python 3.12 validation environment.
-2. Build the dashboard with `cd dashboard` then `pnpm run build`.
-3. Return to the project root and run `start_dashboard.ps1`.
-4. In the environment designer, choose **Bilateral odor**, inspect the settings,
-   and select **Apply & reset**. Draft edits block new training until applied.
-5. In **Train & evaluate**, choose training steps, training seed, and evaluation
-   episodes. Select **Start training**.
-6. Follow **Starting worker → Training PPO → Evaluating saved policy → Completed**.
-   Errors appear explicitly and are saved. Closing the tab does not stop training.
-7. Use **Saved runs** to revisit a run and download its configuration, metrics,
-   episode CSV, checkpoint and evaluation JSON.
+2. Build the dashboard: `cd dashboard`, `npm run build` (or `pnpm run build`), `cd ..`.
+   `start_dashboard.ps1` warns when the build is older than `dashboard/src`.
+3. Run `start_dashboard.ps1` and open `http://127.0.0.1:8000`.
 
-The environment shown above the training controls describes the next run.
-Each saved run's **Run settings** download is its authoritative immutable configuration.
-Editing the designer after starting a run does not change that run.
-The arena below still uses a random agent; its Run/Pause controls do not train PPO
-or pause a training worker. The initial UI does not replay trained checkpoints.
+The dashboard is one screen:
 
-**Stop run** requests cooperative cancellation. The worker saves its last trained
-policy and marks the run Stopped. A partial rollout may have been collected without
-being used for a PPO update. Evaluation is not reported as completed on cancellation.
-Stopping during an optimizer update or evaluation episode can take a short time.
-There is no pause/resume-training workflow in this milestone.
+- **Left: agent and runs.** Choose Random or PPO · MLP (Bio and Random connectome are
+  listed as planned). Each run shows its seed, odor input and a color-coded grade.
+  Click a run to load it into the arena and show its details. Hover a run to
+  delete it; **Clear all runs** deletes every run and checkpoint.
+- **Center: the arena.** Run, step, new episode, speed, and for trained agents
+  **Sampled / Most-likely** action selection. Manual left/forward/right buttons sit
+  at the right of the telemetry strip. The arena never trains.
+- **Right: training and run details.** Enter one or more seeds (`0, 1, 2`) and the
+  odor input (**Log odor**, **Raw odor** pre-fix ablation, or **Both** to compare).
+  Runs train one after another in one background worker; **Stop all** cancels the
+  batch. Training steps and test episodes are under **Advanced**. The selected run
+  shows its grade, a learning curve (rolling 50-episode training success against
+  the random baseline), held-out results, and under **More** its downloads,
+  **Train again** and **Delete**.
+- **Environment** (top right) opens the arena settings. Apply & reset rebuilds the
+  arena; a loaded run keeps driving it, with a notice when the arena differs from
+  its training settings.
 
-Run one dashboard server per project for normal use. Status/history requests are
-strictly read-only: another server or browser tab cannot create a stop request by
-observing a run. Workers publish their PID before importing the training libraries.
-A live worker remains observable after its owner server restarts. If the process
-has exited without writing a terminal state, the API displays Interrupted without
-rewriting the saved status or touching STOP. Only the explicit Stop endpoint creates
-a stop request. Inspect `worker.log` if a process exits unexpectedly.
-Completed artifacts survive server restarts.
+Each saved run's settings download is its authoritative immutable configuration.
+Closing the tab does not stop training.
+
+### Grades
+
+`rl/grading.py` scores each evaluated run by the share of the reward gap between
+the random agent and a perfect instant find that the policy closes:
+
+`skill = (policy mean reward - random mean reward) / (target reward - random mean reward)`
+
+The better of the sampled and most-likely evaluations is used. Mean reward includes
+the step penalty, so slow wandering scores lower than direct odor following. The
+random baseline depends only on the arena, so it is pooled over every evaluated run
+with the same environment settings (seed excluded) and converges as more runs are
+evaluated. **Really good** ≥ 0.75, **Good** ≥ 0.30, **Bad** otherwise. A hand-written
+odor-following rule scores about 0.87 on the default arena. Fewer than 30 test
+episodes is flagged as low confidence.
 
 ## Command line
 
@@ -67,8 +76,16 @@ Its `observe()` does not update weights. PPO optimization is owned by the traini
 - Actions: 0 forward, 1 turn left, 2 turn right. Existing rewards are unchanged.
 - Position-debug training is rejected. Odor-disabled runs are allowed and labeled
   as zero-input ablations.
-- No recurrent memory, observation normalization, reward normalization, shaping,
-  curriculum or pretrained weights.
+- Sensory stage: the policy applies a fixed, parameter-free `log(clip(odor, 1e-6, 1))`
+  to both readings before any layer (`rl/sensory.py`, `rl/sensory_torch.py`).
+  The raw left/right difference shrinks exponentially with distance (max 0.012 at
+  5 units, 0.001 at 10); in log space it depends only on bearing. The transform
+  lives inside the saved policy, so checkpoints, evaluation and `PPOAgent` need
+  nothing extra. `sensory_transform="linear"` (CLI `--sensory-transform linear`)
+  reproduces the pre-fix raw input as a labelled ablation. Runs created before this
+  change have no `sensory_transform` key and used raw input.
+- No recurrent memory, running observation normalization, reward normalization,
+  shaping, curriculum or pretrained weights.
 - Rollout 1,024 steps; batch 64; 10 epochs; learning rate 0.0003; gamma 0.99;
   GAE lambda 0.95; clipping 0.2; entropy coefficient 0.01.
 - SB3 defaults additionally include value coefficient 0.5, gradient norm limit
@@ -89,8 +106,13 @@ training seed takes precedence during training.
 
 ## Evaluation and interpretation
 
-After training, save the final policy and evaluate deterministic PPO actions with
-no weight updates. Evaluate a uniformly random agent on the same episode seeds.
+After training, save the final policy and evaluate it with no weight updates in
+two ways: the most-likely action (`ppo`) and actions sampled from the policy
+(`ppo_stochastic`, torch generator reseeded with `evaluation_seed + 2` per episode).
+Evaluate a uniformly random agent on the same episode seeds. A memoryless policy
+cannot tell facing away from facing toward the fruit (L≈R in both cases); with
+most-likely actions it can walk into a wall and repeat the same action forever,
+so report both numbers. Sampling matches how the policy was trained.
 For episode index `i` starting at zero, use:
 
 `evaluation_seed = 1_000_000_000 + training_seed * 1000 + i`
@@ -140,14 +162,64 @@ lose the model while preserving completed episode rows. Library versions and sou
 hashes support auditability; exact bitwise reproducibility across machines is not promised.
 CLI runs do not create `worker.log` because stdout remains in the terminal.
 
+## Connectome agents
+
+Select **PPO · Bio connectome** or **PPO · Random connectome** on the left, then train
+exactly like the MLP. Both need the Berck et al. (2016) tables in `data/raw/berck2016/`
+(eLife 14859 supplementary files 1 and 2); `python -m experiments.inspect_berck2016`
+checks them against the paper.
+
+Only the actor differs between agents. Environment, observations, log-odor sensory
+stage, critic (64x64 Tanh MLP), rewards, PPO settings, budgets and evaluation are
+identical.
+
+- **Neurons:** the 140 core antennal-lobe neurons of both sides (42 ORNs, 42 uPNs,
+  28 mPNs, 28 LNs) and their 3,124 connections. SEZ, descending and neuromodulatory
+  neurons are left out.
+- **Input (shared rule):** the left log-odor reading drives all 21 left ORNs and the
+  right reading all 21 right ORNs, each with a learned gain and bias.
+- **Weights:** only on real connections, initialised to each connection's share of its
+  target's synaptic input. Known signs are fixed (Dale's law: ORN/uPN excitatory;
+  Broad, Choosy, Keystone, Picky inhibitory); the 30 neurons without a known sign
+  (mPNs, Ventral LN) learn theirs.
+- **Dynamics:** softplus rate units, 4 settling iterations per environment step, reset
+  every step, so no memory, like the MLP.
+- **Readout:** the 70 projection neurons feed SB3's linear action layer (3 actions).
+- **Random control:** degree-preserving directed edge swaps. Every neuron keeps its
+  in-degree, out-degree, outgoing synapse counts and sign; ORN inputs and PN readout
+  are the same neurons. The shuffle seed is the training seed, so several seeds give
+  several different random graphs.
+
+Parameter counts (actor): connectome 3,352 plus a 213-weight readout; MLP 4,547.
+
+Known limitation: the real circuit keeps 90% of ORN->PN connections on the same side;
+the shuffle drops that to about 51%. A Bio > Random result may partly reflect this
+left/right separation. A side-preserving shuffle is the natural next control.
+
+## Before/after comparisons
+
+In the dashboard, train seeds `0, 1, 2` with odor input **Both**. From the command line:
+
+```powershell
+.venv\Scripts\python.exe -m experiments.compare_sensory --seeds 0 1 2
+```
+
+This trains raw-odor and log-odor runs on the same seeds (about 1.5 minutes each),
+prints a comparison and writes `data/runtime/sensory_comparison.json`.
+
 ## API
 
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/training/runs` | Dependency availability and persisted run summaries |
-| `POST /api/training/runs` | Start an isolated worker with an immutable config |
+| `POST /api/training/runs` | Queue runs (`seeds`, `sensory_transform` log/linear/both) in one worker |
 | `POST /api/training/runs/{id}/stop` | Request checkpoint and cancellation |
 | `GET /api/training/runs/{id}/files/{name}` | Download an allowlisted artifact |
+| `DELETE /api/training/runs/{id}` | Delete one inactive run and its files |
+| `DELETE /api/training/runs` | Delete all runs (refused while one is active) |
+| `GET /api/training/runs/{id}/curve` | Rolling training success/reward, downsampled |
+| `GET /api/agents` | Agent catalog, including planned connectome agents |
+| `POST /api/sessions/{id}/agent` | Drive the arena with `random` or a saved run (`kind`, `run_id`, `deterministic`) |
 
 Starting another API worker while an active run is observed returns 409, including
 runs owned by another server. Use one server to avoid simultaneous-start races.

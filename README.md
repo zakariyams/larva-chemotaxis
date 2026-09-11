@@ -57,6 +57,7 @@ authoritative Python `FruitEnv` through a local REST API. It provides:
 - responsive desktop and mobile layouts
 - PPO training with progress, cooperative stop, saved run history and artifact downloads
 - separate held-out PPO/random evaluation on paired episode seeds
+- an agent picker that replays any saved PPO run in the arena (sampled or most-likely actions)
 
 Install and build it once:
 
