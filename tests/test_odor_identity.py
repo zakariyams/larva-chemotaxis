@@ -45,6 +45,19 @@ def test_single_source_channels_follow_the_fruit_profile():
     assert np.allclose(right, np.clip(env.fruit_profile * scalar["right"], 0, 1), atol=1e-6)
 
 
+def test_channel_noise_matches_the_two_value_task():
+    """Noise is per source and side, so one fruit over 21 channels carries the 2-value information."""
+    legacy = FruitEnv(FruitEnvConfig(odor_noise_std=0.05))
+    channels = FruitEnv(FruitEnvConfig(odor_noise_std=0.05, receptor_channels=21))
+    a, _ = legacy.reset(seed=4)
+    b, _ = channels.reset(seed=4)
+    for action in [0, 1, 0, 0, 2, 0] * 5:
+        assert np.allclose(b[:21], np.clip(channels.fruit_profile * a[0], 0, 1), atol=1e-6)
+        assert np.allclose(b[21:], np.clip(channels.fruit_profile * a[1], 0, 1), atol=1e-6)
+        a, *_ = legacy.step(action)
+        b, *_ = channels.step(action)
+
+
 def test_poison_is_separated_terminal_and_penalized():
     config = FruitEnvConfig(**POISON)
     env = FruitEnv(config)

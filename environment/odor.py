@@ -61,15 +61,23 @@ class OdorField:
     ) -> NDArray[np.float32]:
         """Receptor-channel readings ``[left channels..., right channels...]``.
 
-        ``sources`` are (position, receptor profile) pairs. Each channel sums
-        ``profile[r] * concentration`` over sources, adds independent noise and
-        saturates at 1, like a receptor at its maximum firing rate.
+        ``sources`` are (position, receptor profile) pairs. Noise is a fluctuation
+        of each source's concentration at each sensor (plume turbulence), drawn
+        once per source and side and clipped to [0, 1] exactly as in ``read``.
+        Every receptor then responds to that same noisy concentration:
+        ``channel[r] = sum over sources of profile[r] * noisy concentration``,
+        saturating at 1. Independent per-channel noise would instead average out
+        across 21 channels and make the channel task easier than the 2-value
+        task at the same ``noise_std``. With one source the draws match ``read``,
+        so the channels carry exactly the information of the 2-value reading.
         """
-        left_position, right_position = self.sensor_positions(agent_position, heading)
-        sides = [sum(profile * self.concentration(sensor, position) for position, profile in sources)
-                 for sensor in (left_position, right_position)]
-        readings = np.concatenate(sides).astype(np.float64)
+        sensors = self.sensor_positions(agent_position, heading)
+        concentrations = np.array([[self.concentration(sensor, position) for sensor in sensors]
+                                   for position, _ in sources], dtype=np.float64)   # (source, side)
         if self.noise_std:
-            readings += rng.normal(0.0, self.noise_std, size=readings.shape)
+            concentrations += rng.normal(0.0, self.noise_std, size=concentrations.shape)
+        concentrations = np.clip(concentrations, 0.0, 1.0)
+        profiles = np.array([profile for _, profile in sources], dtype=np.float64)    # (source, channel)
+        readings = np.concatenate([concentrations[:, side] @ profiles for side in (0, 1)])
         return np.clip(readings, 0.0, 1.0).astype(np.float32)
 
