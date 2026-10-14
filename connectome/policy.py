@@ -8,7 +8,7 @@ Actor dynamics (no memory between environment steps):
              (with receptor channels: log of ORN i's own receptor channel on its side)
     r_0    = 0
     r_k+1  = softplus(r_k @ W + u + b)        for k = 0 .. settle_steps-1
-    latent = r_K[readout]                     -> SB3 action_net (linear) -> 3 action logits
+    latent = norm(r_K[readout])               -> SB3 action_net (linear) -> 3 action logits
 
 W exists only on the graph's edges. For neurons with a known sign, an edge's
 weight is sign * exp(theta) (Dale's law: it can grow or shrink but never flip);
@@ -16,6 +16,18 @@ for neurons with an unknown sign the weight is unconstrained. Edge weights start
 at each edge's share of its target's synaptic input, so every neuron's input
 weights initially sum to one. Activity is reset every step, so the network has
 no memory, matching the memoryless MLP baseline.
+
+Readout normalization (``readout_norm``, on for new runs): ``norm`` standardizes
+the 70 readout PNs of each sample to zero mean and unit variance, with no
+learned parameters. Without it the policy could not learn to steer: the PNs do
+carry the left/right signal, but it was ~20x smaller than in the MLP's hidden
+layer, while overall odor strength (distance), shared by all PNs, was ~100x
+larger. Removing the shared component and rescaling leaves the pattern across
+PNs, which carries both bearing (left vs right PNs) and odor identity (which
+glomeruli respond). It plays the role of the antennal lobe's divisive gain
+control of PN output (Olsen, Bhandawat & Wilson 2010) and is applied identically
+to the biological and shuffled graphs, after the circuit, so wiring remains the
+only difference. Checkpoints saved before it existed load with it off.
 
 Softplus keeps firing rates non-negative without permanently silent units: with
 ReLU, 20 of the 70 readout PNs of the biological graph were silent across the
@@ -32,9 +44,10 @@ from stable_baselines3.common.policies import ActorCriticPolicy
 
 
 class ConnectomeNet(nn.Module):
-    def __init__(self, graph, settle_steps: int = 4, input_gain: float = 1.0, input_bias: float = 8.0):
+    def __init__(self, graph, settle_steps: int = 4, input_gain: float = 1.0, input_bias: float = 8.0,
+                 readout_norm: bool = False):
         super().__init__()
-        self.n, self.settle_steps = graph.n, int(settle_steps)
+        self.n, self.settle_steps, self.readout_norm = graph.n, int(settle_steps), bool(readout_norm)
         magnitudes = graph.init_magnitudes()
         signs = graph.signs[graph.pre]
         known = signs != 0
@@ -77,19 +90,22 @@ class ConnectomeNet(nn.Module):
         rate = torch.zeros_like(drive)
         for _ in range(self.settle_steps):
             rate = nn.functional.softplus(rate @ W + drive + self.bias)
-        return rate[:, self.readout]
+        latent = rate[:, self.readout]
+        if self.readout_norm:
+            latent = nn.functional.layer_norm(latent, (self.latent_dim,))
+        return latent
 
 
 class ConnectomeActorCritic(nn.Module):
     """SB3 mlp_extractor replacement: connectome actor, standard MLP critic."""
 
-    def __init__(self, feature_dim: int, graph, settle_steps: int):
+    def __init__(self, feature_dim: int, graph, settle_steps: int, readout_norm: bool = False):
         super().__init__()
         channels = len(graph.orn_left) + len(graph.orn_right)
         if feature_dim not in (2, channels) or len(graph.orn_left) != len(graph.orn_right):
             raise ValueError(f"Connectome agents expect two odor features (left, right) or one per ORN "
                              f"({channels}); got {feature_dim}.")
-        self.policy_net = ConnectomeNet(graph, settle_steps)
+        self.policy_net = ConnectomeNet(graph, settle_steps, readout_norm=readout_norm)
         self.value_net = nn.Sequential(nn.Linear(feature_dim, 64), nn.Tanh(), nn.Linear(64, 64), nn.Tanh())
         self.latent_dim_pi = self.policy_net.latent_dim
         self.latent_dim_vf = 64
@@ -105,15 +121,20 @@ class ConnectomeActorCritic(nn.Module):
 
 
 class ConnectomePolicy(ActorCriticPolicy):
-    def __init__(self, observation_space, action_space, lr_schedule, *, graph, settle_steps: int = 4, **kwargs):
+    def __init__(self, observation_space, action_space, lr_schedule, *, graph, settle_steps: int = 4,
+                 readout_norm: bool = False, **kwargs):
+        # readout_norm defaults to False so checkpoints saved before it existed keep their behavior;
+        # new runs pass TrainingConfig.readout_norm (True by default).
         self.graph = graph
         self.settle_steps = settle_steps
+        self.readout_norm = readout_norm
         super().__init__(observation_space, action_space, lr_schedule, **kwargs)
 
     def _build_mlp_extractor(self) -> None:
-        self.mlp_extractor = ConnectomeActorCritic(self.features_dim, self.graph, self.settle_steps)
+        self.mlp_extractor = ConnectomeActorCritic(self.features_dim, self.graph, self.settle_steps,
+                                                   readout_norm=self.readout_norm)
 
     def _get_constructor_parameters(self):
         data = super()._get_constructor_parameters()
-        data.update(graph=self.graph, settle_steps=self.settle_steps)
+        data.update(graph=self.graph, settle_steps=self.settle_steps, readout_norm=self.readout_norm)
         return data

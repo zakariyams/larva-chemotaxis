@@ -69,6 +69,9 @@ class TrainingConfig:
     agent: str = "ppo_mlp"
     # Connectome agents: recurrent settling iterations per environment step (no memory across steps).
     settle_steps: int = 4
+    # Connectome agents: standardize the projection-neuron readout per step before the
+    # action layer (connectome/policy.py). Parameter-free; False is the pre-fix ablation.
+    readout_norm: bool = True
     # Save model.zip at the first rollout end after every this many steps (0 = only at the end).
     checkpoint_every: int = 250_000
     # DQN only (agent dqn_mlp, see rl/dqn.py). Shares seed, gamma, batch_size and the budget
@@ -120,13 +123,17 @@ def architecture_label(config: TrainingConfig) -> str:
         return f"DQN: {sensory}; {dqn.ARCHITECTURE}"
     if config.agent == "ppo_bio":
         actor = (f"Berck 2016 larval antennal-lobe actor (140 neurons, real edges, Dale signs, "
-                 f"{config.settle_steps} settling steps, PN readout)")
+                 f"{config.settle_steps} settling steps, {readout(config)})")
     elif config.agent == "ppo_random_graph":
         actor = (f"degree-preserving shuffled antennal-lobe actor (graph seed {config.seed}, "
-                 f"{config.settle_steps} settling steps, PN readout)")
+                 f"{config.settle_steps} settling steps, {readout(config)})")
     else:
         return f"MlpPolicy: {sensory}; separate 64x64 Tanh actor and critic"
     return f"{actor}; {sensory}; 64x64 Tanh MLP critic"
+
+
+def readout(config: TrainingConfig) -> str:
+    return "normalized PN readout" if config.readout_norm else "raw PN readout"
 
 
 def connectome_policy(config: TrainingConfig):
@@ -135,7 +142,8 @@ def connectome_policy(config: TrainingConfig):
     from connectome.policy import ConnectomePolicy
 
     graph = build_graph(CONNECTOME_AGENTS[config.agent], seed=config.seed)
-    return ConnectomePolicy, {"graph": graph, "settle_steps": config.settle_steps}
+    return ConnectomePolicy, {"graph": graph, "settle_steps": config.settle_steps,
+                              "readout_norm": config.readout_norm}
 
 
 def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwargs=None):
@@ -150,7 +158,7 @@ def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwarg
     from stable_baselines3 import PPO
     options = {key: value for key, value in asdict(config).items() if not key.startswith("dqn_")}
     for key in ("total_timesteps", "evaluation_episodes", "sensory_transform", "agent", "settle_steps",
-                "checkpoint_every"):
+                "readout_norm", "checkpoint_every"):
         options.pop(key)
     if config.agent in CONNECTOME_AGENTS and policy == "MlpPolicy" and policy_kwargs is None:
         policy, policy_kwargs = connectome_policy(config)

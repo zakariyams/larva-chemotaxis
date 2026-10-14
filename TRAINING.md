@@ -251,14 +251,23 @@ identical.
   28 mPNs, 28 LNs) and their 3,124 connections. SEZ, descending and neuromodulatory
   neurons are left out.
 - **Input (shared rule):** the left log-odor reading drives all 21 left ORNs and the
-  right reading all 21 right ORNs, each with a learned gain and bias.
+  right reading all 21 right ORNs, each with a learned gain and bias. With receptor
+  channels, channel r of a side drives that side's ORN expressing receptor r.
 - **Weights:** only on real connections, initialised to each connection's share of its
   target's synaptic input. Known signs are fixed (Dale's law: ORN/uPN excitatory;
   Broad, Choosy, Keystone, Picky inhibitory); the 30 neurons without a known sign
   (mPNs, Ventral LN) learn theirs.
 - **Dynamics:** softplus rate units, 4 settling iterations per environment step, reset
   every step, so no memory, like the MLP.
-- **Readout:** the 70 projection neurons feed SB3's linear action layer (3 actions).
+- **Readout:** the 70 projection neurons, standardized per step (zero mean, unit
+  variance across the 70, no learned parameters), feed SB3's linear action layer
+  (3 actions). Without this normalization neither graph learned to steer: the PNs
+  carry the left/right signal, but overall odor strength (distance), shared by all
+  PNs, was 7-16x larger at initialization; after normalization the two are about
+  equal. It plays the role of the antennal lobe's divisive gain control of PN
+  output (Olsen, Bhandawat & Wilson 2010), sits after the circuit and is identical
+  for both graphs. `--set readout_norm=false` is the pre-fix ablation; checkpoints
+  saved before the fix load with it off.
 - **Random control:** degree-preserving directed edge swaps. Every neuron keeps its
   in-degree, out-degree, outgoing synapse counts and sign; ORN inputs and PN readout
   are the same neurons. The shuffle seed is the training seed, so several seeds give

@@ -56,6 +56,40 @@ def test_connectome_net_is_memoryless_signed_and_lateralized():
     assert delta[readout_sides == "left"].mean() > delta[readout_sides == "right"].mean()
 
 
+@pytest.mark.parametrize("kind", ["bio", "random"])
+def test_readout_norm_is_parameter_free_and_keeps_the_steering_signal(kind):
+    import torch
+    from connectome.graph import build_graph
+    from connectome.policy import ConnectomeNet
+    graph = build_graph(kind, seed=0)
+    torch.manual_seed(0)
+    raw = ConnectomeNet(graph, settle_steps=4)
+    normed = ConnectomeNet(graph, settle_steps=4, readout_norm=True)
+    normed.load_state_dict(raw.state_dict())   # same parameters: normalization adds none
+    obs = torch.tensor([[-1.5, -1.5], [-1.425, -1.575], [-3.0, -3.0]])   # centre, fruit to the left, farther
+    with torch.no_grad():
+        latent, plain = normed(obs), raw(obs)
+    assert torch.allclose(latent.mean(dim=1), torch.zeros(3), atol=1e-5)
+    assert torch.allclose(latent.std(dim=1, unbiased=False), torch.ones(3), atol=1e-3)
+    # Bearing must outweigh the shared distance component more after normalization than before.
+    ratio = lambda x: (x[1] - x[0]).norm() / (x[2] - x[0]).norm()
+    assert ratio(latent) > 3 * ratio(plain)
+
+
+def test_readout_norm_is_on_for_new_runs_and_off_for_old_checkpoints():
+    from config import FruitEnvConfig
+    from connectome.policy import ConnectomePolicy
+    from environment import FruitEnv
+    from rl.ppo_training import TrainingConfig, architecture_label, build_model
+    config = TrainingConfig(agent="ppo_bio", n_steps=32, batch_size=16)
+    model = build_model(FruitEnv(FruitEnvConfig(seed=0)), config)
+    assert model.policy.mlp_extractor.policy_net.readout_norm and "normalized PN readout" in architecture_label(config)
+    ablation = TrainingConfig(agent="ppo_bio", n_steps=32, batch_size=16, readout_norm=False)
+    assert not build_model(FruitEnv(FruitEnvConfig(seed=0)), ablation).policy.mlp_extractor.policy_net.readout_norm
+    import inspect
+    assert inspect.signature(ConnectomePolicy).parameters["readout_norm"].default is False
+
+
 @pytest.mark.parametrize("agent", ["ppo_bio", "ppo_random_graph"])
 def test_connectome_agent_trains_saves_and_replays(tmp_path, agent):
     from agents.ppo_agent import PPOAgent
