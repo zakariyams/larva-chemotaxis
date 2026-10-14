@@ -80,7 +80,28 @@ def test_log_odor_sensory_stage_is_default_and_parameter_free():
     assert isinstance(extractor, LogOdorExtractor)
     assert sum(p.numel() for p in extractor.parameters()) == 0
     readings = np.array([[0.0, 1e-9], [0.05, 0.9]], dtype=np.float32)
-    assert np.allclose(extractor(torch.as_tensor(readings)).numpy(), log_odor(readings), atol=1e-6)
+    assert np.allclose(extractor(torch.as_tensor(readings)).numpy(), log_odor(readings, extractor.floor), atol=1e-6)
+
+
+def test_odor_floor_follows_arena_and_noise(tmp_path):
+    import math
+
+    from rl.ppo_training import algorithm_class, build_model
+    from rl.sensory import ODOR_FLOOR, odor_floor
+
+    default = odor_floor(FruitEnvConfig())
+    assert math.isclose(default, math.exp(-0.5 * math.hypot(9.5, 9.5)))  # weakest real reading, ~1.2e-3
+    assert odor_floor(FruitEnvConfig(arena_width=20, arena_height=20)) < 1e-5
+    assert odor_floor(FruitEnvConfig(arena_width=20, arena_height=20, odor_noise_std=0.01)) == 0.01
+    for agent in ("ppo_mlp", "dqn_mlp"):
+        env = FruitEnv(FruitEnvConfig(seed=3, odor_noise_std=0.02))
+        model = build_model(env, TrainingConfig(n_steps=32, batch_size=16, agent=agent))
+        model.save(str(tmp_path / agent))
+        loaded = algorithm_class(agent).load(str(tmp_path / agent), device="cpu")
+        policy = loaded.policy.q_net if agent == "dqn_mlp" else loaded.policy
+        assert policy.features_extractor.floor == 0.02
+    from rl.sensory_torch import LogOdorExtractor
+    assert LogOdorExtractor(FruitEnv().observation_space).floor == ODOR_FLOOR  # pre-change checkpoints
 
 
 def test_linear_ablation_and_injected_graph_policy_kwargs():

@@ -11,10 +11,15 @@ from rl.sensory import ODOR_FLOOR
 
 
 class LogOdorExtractor(BaseFeaturesExtractor):
-    """Parameter-free ``log(clip(odor, 1e-6, 1))``; output size equals input size."""
+    """Parameter-free ``log(clip(odor, floor, 1))``; output size equals input size.
 
-    def __init__(self, observation_space):
+    ``floor`` is fixed per run from the arena (``rl.sensory.odor_floor``) and saved
+    with the checkpoint; older checkpoints without it keep ``ODOR_FLOOR``.
+    """
+
+    def __init__(self, observation_space, floor: float = ODOR_FLOOR):
         super().__init__(observation_space, features_dim=int(observation_space.shape[0]))
+        self.floor = float(floor)
 
     def forward(self, observations: torch.Tensor) -> torch.Tensor:
-        return torch.log(observations.clamp(ODOR_FLOOR, 1.0))
+        return torch.log(observations.clamp(self.floor, 1.0))

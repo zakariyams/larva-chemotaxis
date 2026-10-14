@@ -158,7 +158,7 @@ def start_run(payload: TrainingPayload):
             run_id = uuid4().hex
             directory = store.RUNS / run_id
             directory.mkdir(parents=True)
-            store.write_json(directory / "config.json", {"agent": payload.agent, "environment": asdict(config),
+            store.write_json(directory / "config.json", {"experiment": "dashboard", "agent": payload.agent, "environment": asdict(config),
                              "training": asdict(settings), "architecture": architecture_label(settings), "device": "cpu"})
             state = initial_status(run_id, settings)
             state.update(managed_by_api=True, server_pid=os.getpid(), batch_id=batch_id,

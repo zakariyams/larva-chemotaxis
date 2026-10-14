@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rl.experiment_store import replace_file
-from rl.sensory import features_extractor_kwargs
+from rl.sensory import arena_floor, features_extractor_kwargs
 
 if TYPE_CHECKING:
     from rl.ppo_training import TrainingConfig
@@ -39,8 +39,8 @@ def build_dqn(env, config: TrainingConfig, *, policy_kwargs=None):
     from stable_baselines3 import DQN
     kwargs = dict(policy_kwargs) if policy_kwargs is not None else {"net_arch": [64, 64],
                                                                     "activation_fn": torch.nn.Tanh}
-    for key, value in features_extractor_kwargs(config.sensory_transform).items():
-        kwargs.setdefault(key, value)
+    if "features_extractor_class" not in kwargs:
+        kwargs.update(features_extractor_kwargs(config.sensory_transform, arena_floor(env)))
     return DQN("MlpPolicy", env, device="cpu", verbose=0, policy_kwargs=kwargs, seed=config.seed,
                learning_rate=config.dqn_learning_rate, buffer_size=config.dqn_buffer_size,
                learning_starts=config.dqn_learning_starts, batch_size=config.batch_size, gamma=config.gamma,
