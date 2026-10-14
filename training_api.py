@@ -17,7 +17,7 @@ from typing import Literal
 
 from rl import experiment_store as store
 from rl.grading import grade_runs
-from rl.ppo_training import TrainingConfig, architecture_label, initial_status
+from rl.ppo_training import CONNECTOME_AGENTS, TrainingConfig, architecture_label, initial_status
 
 MAX_BATCH_RUNS = 20
 
@@ -102,7 +102,7 @@ class TrainingPayload(BaseModel):
     seeds: list[int] | None = Field(None, min_length=1, max_length=10)
     # "both" trains a raw-odor and a log-odor run for every seed.
     sensory_transform: Literal["log", "linear", "both"] = "log"
-    agent: Literal["ppo_mlp", "ppo_bio", "ppo_random_graph"] = "ppo_mlp"
+    agent: Literal["ppo_mlp", "ppo_bio", "ppo_random_graph", "dqn_mlp"] = "ppo_mlp"
 
 
 def get_directory(run_id):
@@ -133,8 +133,8 @@ def start_run(payload: TrainingPayload):
         if any(run_snapshot(path)["status"] in store.ACTIVE for path in store.RUNS.glob("*/status.json")):
             raise HTTPException(409, "A training run is already active in this project.")
         if find_spec("stable_baselines3") is None:
-            raise HTTPException(503, "Install project requirements to enable PPO training.")
-        if payload.agent != "ppo_mlp":
+            raise HTTPException(503, "Install project requirements to enable training.")
+        if payload.agent in CONNECTOME_AGENTS:
             from agents.catalog import MISSING_DATA, connectome_data_available
             if not connectome_data_available():
                 raise HTTPException(422, MISSING_DATA)
@@ -226,7 +226,7 @@ def resume_run(run_id: str):
                 run_snapshot(path)["status"] in store.ACTIVE for path in store.RUNS.glob("*/status.json")):
             raise HTTPException(409, "Another training run is active. Wait for it or stop it first.")
         if find_spec("stable_baselines3") is None:
-            raise HTTPException(503, "Install project requirements to enable PPO training.")
+            raise HTTPException(503, "Install project requirements to enable training.")
         (directory / "STOP").unlink(missing_ok=True)
         state = store.read_json(directory / "status.json")
         state.update(status="queued", message="Resuming from the last checkpoint.", managed_by_api=True,

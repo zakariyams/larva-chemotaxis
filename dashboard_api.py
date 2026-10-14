@@ -132,15 +132,16 @@ def _load_policy(run_id: str):
     if not model_path.is_file():
         raise HTTPException(status_code=409, detail="This run has no saved policy checkpoint.")
     key = (str(model_path), model_path.stat().st_mtime_ns)
+    manifest = store.read_json(directory / "config.json")
     if key not in _policy_cache:
         from agents.ppo_agent import PPOAgent
 
         loader = PPOAgent()
-        loader.load(model_path)
+        loader.load(model_path, agent=manifest.get("agent", "ppo_mlp"))
         while len(_policy_cache) >= 4:
             _policy_cache.pop(next(iter(_policy_cache)))
         _policy_cache[key] = loader.model
-    return _policy_cache[key], store.read_json(directory / "config.json")
+    return _policy_cache[key], manifest
 
 
 def forget_policy(directory) -> None:

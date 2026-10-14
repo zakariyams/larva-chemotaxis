@@ -17,6 +17,9 @@ AGENT_KINDS = [
      "description": "Larval antennal-lobe wiring (Berck et al. 2016): 140 neurons on real connections."},
     {"id": "ppo_random_graph", "label": "PPO · Random connectome", "status": "ready", "trainable": True,
      "description": "Same neurons, connection counts and signs, shuffled. Graph seed = training seed."},
+    {"id": "dqn_mlp", "label": "DQN · MLP", "status": "ready", "trainable": True,
+     "description": "Algorithm baseline: the same 64×64 network and log-odor input, trained with DQN. "
+                    "Sampled = epsilon-greedy."},
 ]
 MISSING_DATA = "Needs the Berck 2016 tables in data/raw/berck2016/ (see TRAINING.md)."
 

@@ -2,7 +2,7 @@ import { Bot, Dices, Info, Network, Play, Shuffle, Trash2 } from "lucide-react";
 import type { AgentKind, Controller, TrainingRun } from "./types";
 import { GRADE_HELP, STATUS_LABELS, isActive, isReplayable, pct, sensoryLabel, shortSteps } from "./lib";
 
-const ICONS: Record<string, typeof Bot> = { random: Dices, ppo_mlp: Bot, ppo_bio: Network, ppo_random_graph: Shuffle };
+const ICONS: Record<string, typeof Bot> = { random: Dices, ppo_mlp: Bot, ppo_bio: Network, ppo_random_graph: Shuffle, dqn_mlp: Bot };
 
 function runSummary(run: TrainingRun) {
   if (isActive(run)) {

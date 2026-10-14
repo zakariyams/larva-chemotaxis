@@ -106,6 +106,36 @@ environment RNG. The environment continues its RNG stream across episodes.
 The designer seed is retained in the environment snapshot but the separate
 training seed takes precedence during training.
 
+## DQN algorithm baseline
+
+PPO trains every architecture, so architecture differences are not confounded
+by the algorithm. Agent `dqn_mlp` is the algorithm-level baseline: a value-based,
+off-policy method (replay buffer, target network, epsilon-greedy exploration)
+against PPO's on-policy stochastic actor-critic. Everything else is shared: the
+environment, `[odor_left, odor_right]` observation, log-odor sensory stage,
+rewards, training budget, seed protocol and held-out evaluation. The Q-network
+has the PPO actor's shape (64x64 Tanh, 3 outputs). All DQN logic is in
+`rl/dqn.py` (tests: `tests/test_dqn.py`); its hyperparameters are the `dqn_*`
+fields of `TrainingConfig`, so each run manifest stays one flat record.
+
+```powershell
+.venv\Scripts\python.exe -m experiments.train_ppo --agent dqn_mlp --steps 100000 --seed 0 --evaluation-episodes 100
+```
+
+- Stable-Baselines3 `DQN`: learning rate 0.0001, batch 64, gamma 0.99, train every
+  4 steps (1 gradient step), Huber loss, gradient norm limit 10 (SB3 defaults).
+- Scaled from SB3's million-step defaults to the ~100k budget: replay buffer
+  100,000 (the whole run), learning starts at 1,000 steps, hard target update
+  every 1,000 steps, epsilon decays 1.0 -> 0.05 over the first 20% of training.
+- Evaluation keys are shared with PPO: `ppo` is the greedy action, `ppo_stochastic`
+  is epsilon-greedy at the final epsilon (0.05). A Q-network has no action
+  distribution, so "sampled" means something different than for PPO.
+- Prediction: in this partially observable task, facing toward and away from the
+  fruit give the same readings, so a deterministic greedy policy can loop
+  (e.g. into a wall). DQN's greedy success should therefore resemble PPO's
+  most-likely success rather than its sampled success.
+- Checkpoints also save `replay_buffer.pkl`, so a resumed DQN run keeps its experience.
+
 ## Evaluation and interpretation
 
 After training, save the final policy and evaluate it with no weight updates in
@@ -153,6 +183,7 @@ Every run has a UUID directory under `data/runs/`, ignored by Git:
 | `episodes.csv` | Completed training episodes: reward, steps, success, timestep |
 | `model.zip` | SB3 policy, value network, optimizer and algorithm state; refreshed every `checkpoint_every` steps and at the end |
 | `model.partial.zip` | Transient file while a checkpoint is being written; renamed over `model.zip` |
+| `replay_buffer.pkl` | DQN only: replay buffer saved with each checkpoint, for resuming |
 | `evaluation.json` | PPO/random aggregate metrics and all episode seeds/outcomes |
 | `worker.log` | Dashboard worker stdout/stderr |
 | `error.log` | Exception traceback, when a worker fails |

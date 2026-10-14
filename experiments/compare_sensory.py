@@ -13,7 +13,7 @@ import numpy as np
 
 from config import FruitEnvConfig
 from rl.experiment_store import RUNS, ROOT, read_json, write_json
-from rl.ppo_training import TrainingConfig, architecture_label, initial_status, train_run
+from rl.ppo_training import AGENTS, TrainingConfig, architecture_label, initial_status, train_run
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--steps", type=int, default=100_000)
     parser.add_argument("--evaluation-episodes", type=int, default=100)
     parser.add_argument("--transforms", nargs="+", default=["linear", "log"], choices=["linear", "log"])
-    parser.add_argument("--agent", choices=["ppo_mlp", "ppo_bio", "ppo_random_graph"], default="ppo_mlp")
+    parser.add_argument("--agent", choices=AGENTS, default="ppo_mlp")
     args = parser.parse_args()
     rows = []
     for transform in args.transforms:

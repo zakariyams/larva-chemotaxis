@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 from config import FruitEnvConfig
 from rl.experiment_store import RUNS, write_json
-from rl.ppo_training import TrainingConfig, architecture_label, initial_status, train_run
+from rl.ppo_training import AGENTS, TrainingConfig, architecture_label, initial_status, train_run
 
 
 def run_batch(directories, resume: bool = False) -> bool:
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=100_000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--evaluation-episodes", type=int, default=50)
-    parser.add_argument("--agent", choices=["ppo_mlp", "ppo_bio", "ppo_random_graph"], default="ppo_mlp")
+    parser.add_argument("--agent", choices=AGENTS, default="ppo_mlp")
     parser.add_argument("--sensory-transform", choices=["log", "linear"], default="log",
                         help="Fixed odor transduction before the policy; 'linear' is the pre-fix ablation")
     args = parser.parse_args()

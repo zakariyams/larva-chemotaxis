@@ -117,7 +117,7 @@ export function TrainPanel({ agent, runs, available, config, hasDraftChanges, se
   const active = runs.filter(isActive);
   const current = active.find((run) => run.status !== "queued") ?? active[0];
   const trainable = agent?.trainable && agent.status === "ready";
-  const blocked = !trainable ? "Pick PPO · MLP or a connectome agent on the left to train it."
+  const blocked = !trainable ? "Pick a trainable agent on the left to train it."
     : !available ? "PPO dependencies are missing on the server." : hasDraftChanges ? "Apply or discard the environment changes first."
     : config.observation_mode !== "odor" ? "Training needs the Bilateral odor observation." : null;
 

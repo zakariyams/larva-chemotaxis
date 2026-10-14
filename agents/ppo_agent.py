@@ -1,4 +1,4 @@
-"""Inference adapter; PPO updates belong to the training worker, not observe()."""
+"""Inference adapter for saved PPO or DQN policies; updates belong to the training worker, not observe()."""
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,7 @@ class PPOAgent(BaseAgent):
     def save(self, path: str | Path) -> None:
         self.model.save(str(path))
 
-    def load(self, path: str | Path) -> None:
-        from stable_baselines3 import PPO
-        self.model = PPO.load(str(path), device="cpu")
+    def load(self, path: str | Path, agent: str = "ppo_mlp") -> None:
+        """``agent`` is the run's agent id (config.json), which selects PPO or DQN."""
+        from rl.ppo_training import algorithm_class
+        self.model = algorithm_class(agent).load(str(path), device="cpu")

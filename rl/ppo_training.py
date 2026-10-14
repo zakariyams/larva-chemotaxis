@@ -1,4 +1,8 @@
-"""Reproducible PPO training with immutable configuration and held-out evaluation."""
+"""Reproducible training with immutable configuration and held-out evaluation.
+
+PPO trains every architecture. The DQN baseline (rl/dqn.py) plugs into the same
+training loop, checkpoints and evaluation; only model construction differs.
+"""
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from importlib.metadata import version
@@ -14,13 +18,18 @@ import traceback
 import numpy as np
 
 from config import FruitEnvConfig
+from rl import dqn
+from rl.dqn import DQN_AGENTS
 from rl.experiment_store import read_json, replace_file, write_json
 from rl.sensory import SENSORY_TRANSFORMS, features_extractor_kwargs
 
+# Keys are historical: "ppo" is the trained policy's most-likely (greedy) action and
+# "ppo_stochastic" its sampled action. For DQN, sampled means epsilon-greedy with
+# the final exploration rate, since a Q-network has no action distribution.
 EVALUATION_POLICIES = ("ppo", "ppo_stochastic", "random")
-# Agents differ only in the actor network; environment, sensory stage, critic,
+# PPO agents differ only in the actor network; environment, sensory stage, critic,
 # rewards, PPO settings, budget and evaluation are identical.
-AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph")
+AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph", "dqn_mlp")
 CONNECTOME_AGENTS = {"ppo_bio": "bio", "ppo_random_graph": "random"}
 
 
@@ -44,6 +53,16 @@ class TrainingConfig:
     settle_steps: int = 4
     # Save model.zip at the first rollout end after every this many steps (0 = only at the end).
     checkpoint_every: int = 250_000
+    # DQN only (agent dqn_mlp, see rl/dqn.py). Shares seed, gamma, batch_size and the budget
+    # with PPO. SB3 defaults except where they assume million-step Atari budgets: the replay
+    # buffer, warm-up, target update interval and exploration schedule are scaled to ~100k steps.
+    dqn_learning_rate: float = 0.0001
+    dqn_buffer_size: int = 100_000
+    dqn_learning_starts: int = 1_000
+    dqn_train_freq: int = 4
+    dqn_target_update_interval: int = 1_000
+    dqn_exploration_fraction: float = 0.2
+    dqn_exploration_final_eps: float = 0.05
 
     def __post_init__(self):
         if not 0 <= self.seed < 1_000_000:
@@ -62,10 +81,25 @@ class TrainingConfig:
             raise ValueError("settle_steps must be 1-20.")
         if self.checkpoint_every < 0:
             raise ValueError("checkpoint_every cannot be negative.")
+        dqn.validate(self)
+
+
+def algorithm_class(agent: str):
+    """SB3 algorithm that trains (and must load) checkpoints of ``agent``."""
+    from stable_baselines3 import DQN, PPO
+    return DQN if agent in DQN_AGENTS else PPO
+
+
+def effective_budget(settings: TrainingConfig) -> int:
+    """Steps actually collected: PPO rounds up to full rollouts, DQN to full train_freq chunks."""
+    chunk = settings.dqn_train_freq if settings.agent in DQN_AGENTS else settings.n_steps
+    return math.ceil(settings.total_timesteps / chunk) * chunk
 
 
 def architecture_label(config: TrainingConfig) -> str:
     sensory = "log-odor sensory stage" if config.sensory_transform == "log" else "linear odor input"
+    if config.agent in DQN_AGENTS:
+        return f"DQN: {sensory}; {dqn.ARCHITECTURE}"
     if config.agent == "ppo_bio":
         actor = (f"Berck 2016 larval antennal-lobe actor (140 neurons, real edges, Dale signs, "
                  f"{config.settle_steps} settling steps, PN readout)")
@@ -93,8 +127,10 @@ def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwarg
     the caller sets ``features_extractor_class`` explicitly, so connectome and
     randomized policies receive exactly the same transformed odor input.
     """
+    if config.agent in DQN_AGENTS:
+        return dqn.build_dqn(env, config, policy_kwargs=policy_kwargs)
     from stable_baselines3 import PPO
-    options = asdict(config)
+    options = {key: value for key, value in asdict(config).items() if not key.startswith("dqn_")}
     for key in ("total_timesteps", "evaluation_episodes", "sensory_transform", "agent", "settle_steps",
                 "checkpoint_every"):
         options.pop(key)
@@ -114,6 +150,8 @@ def save_checkpoint(model, directory: Path) -> None:
     partial = directory / "model.partial.zip"
     model.save(str(partial))
     replace_file(partial, directory / "model.zip")
+    if hasattr(model, "save_replay_buffer"):   # DQN: resuming needs its experience too
+        dqn.save_replay_buffer(model, directory)
 
 
 def load_episode_rows(directory: Path, up_to_timestep: int) -> list[dict]:
@@ -178,12 +216,13 @@ def train_run(directory: Path, resume: bool = False) -> None:
                                            Path(__file__).resolve().parents[1] / "environment" / "odor.py",
                                            Path(__file__).resolve().parents[1] / "config.py"]},
         })
-        actual_budget = math.ceil(settings.total_timesteps / settings.n_steps) * settings.n_steps
+        actual_budget = effective_budget(settings)
         if resume and not (directory / "model.zip").is_file():
             raise ValueError("This run has no checkpoint to resume from.")
         if resume:
-            from stable_baselines3 import PPO
-            model = PPO.load(str(directory / "model.zip"), device="cpu")
+            model = algorithm_class(settings.agent).load(str(directory / "model.zip"), device="cpu")
+            if settings.agent in DQN_AGENTS:
+                dqn.load_replay_buffer(model, directory)
             start_step = int(model.num_timesteps)
             env_seed = int(np.random.SeedSequence([settings.seed, start_step]).generate_state(1)[0] % 2**31)
             env = Monitor(FruitEnv(replace(env_config, seed=env_seed, render_mode=None)),
@@ -258,8 +297,11 @@ def train_run(directory: Path, resume: bool = False) -> None:
                 for label in EVALUATION_POLICIES:
                     obs, _ = evaluation_env.reset(seed=eval_seed)
                     rng = np.random.default_rng(eval_seed + 1)
-                    # Sampled PPO actions draw from torch's generator; reseed per episode.
+                    # Sampled PPO actions draw from torch's generator; DQN's epsilon-greedy
+                    # draws from NumPy's global generator and the action space. Reseed all per episode.
                     torch.manual_seed(eval_seed + 2)
+                    np.random.seed(eval_seed + 2)
+                    model.action_space.seed(eval_seed + 2)
                     reward_sum = 0.0
                     for step in range(1, env_config.max_steps + 1):
                         if label == "ppo":
@@ -297,6 +339,6 @@ def train_run(directory: Path, resume: bool = False) -> None:
 
 def initial_status(run_id: str, settings: TrainingConfig) -> dict:
     return {"id": run_id, "status": "queued", "created_at": datetime.now(timezone.utc).isoformat(),
-            "timesteps": 0, "planned_timesteps": math.ceil(settings.total_timesteps / settings.n_steps) * settings.n_steps,
+            "timesteps": 0, "planned_timesteps": effective_budget(settings),
             "episodes": 0, "elapsed_seconds": 0, "checkpoint": False, "history": [],
             "evaluation_done": 0, "evaluation_episodes": settings.evaluation_episodes}
