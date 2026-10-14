@@ -58,6 +58,40 @@ def test_channel_noise_matches_the_two_value_task():
         b, *_ = channels.step(action)
 
 
+@pytest.mark.parametrize("noise", [0.0, 0.05])
+def test_channel_log_input_carries_exactly_the_two_value_input(noise):
+    """Per-channel floors: log channel r = log profile[r] + the 2-value log input."""
+    torch = pytest.importorskip("torch")
+    from rl.sensory import arena_floor
+    from rl.sensory_torch import LogOdorExtractor
+
+    legacy = FruitEnv(FruitEnvConfig(odor_noise_std=noise))
+    channels = FruitEnv(FruitEnvConfig(odor_noise_std=noise, receptor_channels=21))
+    two = LogOdorExtractor(legacy.observation_space, arena_floor(legacy))
+    many = LogOdorExtractor(channels.observation_space, arena_floor(channels))
+    a, _ = legacy.reset(seed=8)
+    b, _ = channels.reset(seed=8)
+    for action in [0, 0, 1, 0, 2] * 8:
+        x = two(torch.as_tensor(a)[None])[0].numpy()
+        y = many(torch.as_tensor(b)[None])[0].numpy()
+        offset = np.log(np.concatenate([channels.fruit_profile] * 2))
+        assert np.allclose(y - offset, np.repeat(x, 21), atol=1e-4)
+        a, *_ = legacy.step(action)
+        b, *_ = channels.step(action)
+
+
+def test_rule_follower_sums_channels_and_is_fooled_by_poison():
+    from agents.odor_follow_agent import OdorFollowAgent
+    from experiments.evaluate_baselines import evaluate_rule
+
+    one = evaluate_rule(asdict(FruitEnvConfig()), 3, 20, OdorFollowAgent().deadband)
+    channels = evaluate_rule(asdict(FruitEnvConfig(receptor_channels=21)), 3, 20, OdorFollowAgent().deadband)
+    assert one == channels                    # same information, same episodes
+    poisoned = evaluate_rule(asdict(FruitEnvConfig(**POISON)), 3, 20, OdorFollowAgent().deadband)
+    assert poisoned["poison_rate"] > 0
+    assert poisoned["success_rate"] + poisoned["poison_rate"] + poisoned["timeout_rate"] == pytest.approx(1.0)
+
+
 def test_poison_is_separated_terminal_and_penalized():
     config = FruitEnvConfig(**POISON)
     env = FruitEnv(config)

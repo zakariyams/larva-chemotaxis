@@ -9,8 +9,8 @@ Rungs, each adding one change so a failure can be attributed:
 
 Every learned agent is trained with the standard train_run (PPO settings, held-out
 evaluation seeds). Two hand-coded references run on the same evaluation episodes:
-  follower  the odor-follow rule (agents/odor_follow_agent.py on main) applied to
-            the summed channels: it cannot tell the odors apart
+  follower  agents/odor_follow_agent.py on the summed channels: it cannot tell
+            the odors apart
   oracle    the same rule on the fruit's odor alone, read from privileged state:
             a navigation ceiling that needs no discrimination
 """
@@ -38,38 +38,23 @@ RUNGS = {
 }
 AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph")
 OUT = Path(__file__).resolve().parents[1] / "data" / "odor_identity"
-FORWARD, TURN_LEFT, TURN_RIGHT = 0, 1, 2
-
-
-def follow(left: float, right: float, memory: dict, deadband: float = 0.02) -> int:
-    """The OdorFollowAgent rule (tropotaxis + klinokinesis), copied to keep this branch standalone."""
-    total = left + right
-    balance = (left - right) / total if total > 0 else 0.0
-    toward = TURN_LEFT if balance >= 0 else TURN_RIGHT
-    lost = memory.get("action") == FORWARD and memory.get("total") is not None and total < memory["total"]
-    action = toward if lost or abs(balance) > deadband else FORWARD
-    memory.update(action=action, total=total)
-    return action
-
-
 def evaluate_rule(env_config: FruitEnvConfig, seed: int, episodes: int, privileged: bool) -> dict:
+    from agents.odor_follow_agent import OdorFollowAgent
     from environment import FruitEnv
+    from rl.ppo_training import evaluation_seed
+
     env = FruitEnv(replace(env_config, render_mode=None))
+    agent = OdorFollowAgent()
     outcomes = []
     for index in range(episodes):
-        obs, _ = env.reset(seed=1_000_000_000 + seed * 1000 + index)   # train_run's held-out seeds
-        memory: dict = {}
+        obs, _ = env.reset(seed=evaluation_seed(seed, index))
+        agent.reset()
         info = {"target_reached": False, "poisoned": False}
         for _ in range(env_config.max_steps):
             if privileged:
                 sensors = env.debug_state()["sensors"]          # fruit odor only, not the mixture
-                left, right = sensors["left"], sensors["right"]
-            elif env_config.receptor_channels:
-                half = env_config.receptor_channels
-                left, right = float(obs[:half].sum()), float(obs[half:].sum())
-            else:
-                left, right = float(obs[0]), float(obs[1])
-            obs, _, terminated, truncated, info = env.step(follow(left, right, memory))
+                obs = np.array([sensors["left"], sensors["right"]])
+            obs, _, terminated, truncated, info = env.step(agent.act(obs))
             if terminated or truncated:
                 break
         outcomes.append("fruit" if info["target_reached"] else "poison" if info["poisoned"] else "timeout")
@@ -83,7 +68,7 @@ def prepare(rung: str, agent: str, seed: int, steps: int, episodes: int) -> Path
     run_id = uuid4().hex
     directory = RUNS / run_id
     directory.mkdir(parents=True)
-    write_json(directory / "config.json", {"agent": agent, "rung": rung, "environment": asdict(environment),
+    write_json(directory / "config.json", {"experiment": "odor_identity_ladder", "agent": agent, "rung": rung, "environment": asdict(environment),
                "training": asdict(settings), "architecture": architecture_label(settings), "device": "cpu"})
     write_json(directory / "status.json", initial_status(run_id, settings))
     return directory

@@ -58,6 +58,19 @@ Run a fresh baseline using the default arena:
 .venv\Scripts\python.exe -m experiments.train_ppo --steps 100000 --seed 42 --evaluation-episodes 50
 ```
 
+Give related runs an experiment label with `--experiment NAME` (default `scratch`;
+dashboard runs are labelled `dashboard`). `experiments.runs` lists runs grouped by
+label with their held-out results, relabels runs (`label NAME ID...`) and moves
+unwanted runs to `data/archive/` without deleting them (`archive ID...`).
+
+`--set NAME=VALUE` overrides a training setting and `--env NAME=VALUE` an arena
+setting (both repeatable). For example, noisy antennas make the task harder than
+the noise-free default, which a hand-coded rule already solves:
+
+```powershell
+.venv\Scripts\python.exe -m experiments.train_ppo --seed 0 1 2 --experiment mlp_noise002 --env odor_noise_std=0.02
+```
+
 The command prints a new artifact directory. `--run-dir` is the internal worker
 entry point for an already prepared directory; do not use it on completed runs
 because it would overwrite files. To continue an interrupted or stopped run from its
@@ -78,8 +91,11 @@ Its `observe()` does not update weights. PPO optimization is owned by the traini
 - Actions: 0 forward, 1 turn left, 2 turn right. Existing rewards are unchanged.
 - Position-debug training is rejected. Odor-disabled runs are allowed and labeled
   as zero-input ablations.
-- Sensory stage: the policy applies a fixed, parameter-free `log(clip(odor, 1e-6, 1))`
-  to both readings before any layer (`rl/sensory.py`, `rl/sensory_torch.py`).
+- Sensory stage: the policy applies a fixed, parameter-free `log(clip(odor, floor, 1))`.
+  The floor is set once per run from the arena: the larger of the weakest real reading
+  (odor at the farthest possible fruit distance, ~1.2e-3 on 10x10) and `odor_noise_std`,
+  so noise clipped to zero never becomes an out-of-range spike (`rl.sensory.odor_floor`).
+  It is applied to both readings before any layer (`rl/sensory.py`, `rl/sensory_torch.py`).
   The raw left/right difference shrinks exponentially with distance (max 0.012 at
   5 units, 0.001 at 10); in log space it depends only on bearing. The transform
   lives inside the saved policy, so checkpoints, evaluation and `PPOAgent` need
@@ -153,6 +169,18 @@ Training seeds are limited to 0–999999 and evaluation to 1–1000 episodes, gi
 an explicit evaluation-seed namespace. These integers are not used as training
 reset seeds. Evaluation uses a separate environment. The policy never receives
 the seed. Random actions use a separate NumPy generator.
+
+A random agent is only a lower bound. The fair "did learning help?" comparison is
+a hand-coded odor follower (`agents/odor_follow_agent.py`: steer toward the
+stronger antenna, turn when walking forward lost odor). It needs no training, so
+it is scored after the fact on each saved run's exact arena and evaluation seeds:
+
+```powershell
+.venv\Scripts\python.exe -m experiments.evaluate_baselines --experiment mlp_log
+```
+
+On the default noise-free arena the rule reaches the fruit in every episode, in
+about 25 steps. A learned policy is only interesting where it beats this rule.
 
 Training metrics describe at most the most recent 100 completed training episodes.
 The reward sparkline is auto-scaled and is not a held-out learning curve. Full

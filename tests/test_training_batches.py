@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from config import FruitEnvConfig
 from dashboard_api import app
-from experiments.train_ppo import run_batch
+from experiments.train_ppo import parse_environment, run_batch
 from rl import experiment_store as store
 from rl.grading import grade_runs
 from rl.ppo_training import TrainingConfig, initial_status
@@ -118,3 +118,16 @@ def test_run_batch_trains_in_order_and_cancels_stopped_waiting_runs(tmp_path):
     assert store.read_json(trained / "status.json")["status"] == "completed"
     state = store.read_json(cancelled / "status.json")
     assert state["status"] == "stopped" and "before training" in state["message"]
+
+
+def test_environment_override_parses_field_types() -> None:
+    import argparse
+
+    import pytest
+
+    assert parse_environment("odor_noise_std=0.02") == ("odor_noise_std", 0.02)
+    assert parse_environment("max_steps=300") == ("max_steps", 300)
+    assert parse_environment("odor_enabled=false") == ("odor_enabled", False)
+    for bad in ("seed=1", "unknown=1", "odor_noise_std", "odor_enabled=maybe"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            parse_environment(bad)

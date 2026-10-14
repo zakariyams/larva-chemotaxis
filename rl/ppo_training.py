@@ -21,7 +21,7 @@ from config import FruitEnvConfig
 from rl import dqn
 from rl.dqn import DQN_AGENTS
 from rl.experiment_store import read_json, replace_file, write_json
-from rl.sensory import SENSORY_TRANSFORMS, features_extractor_kwargs
+from rl.sensory import SENSORY_TRANSFORMS, arena_floor, features_extractor_kwargs
 
 # Keys are historical: "ppo" is the trained policy's most-likely (greedy) action and
 # "ppo_stochastic" its sampled action. For DQN, sampled means epsilon-greedy with
@@ -31,6 +31,11 @@ EVALUATION_POLICIES = ("ppo", "ppo_stochastic", "random")
 # rewards, PPO settings, budget and evaluation are identical.
 AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph", "dqn_mlp")
 CONNECTOME_AGENTS = {"ppo_bio": "bio", "ppo_random_graph": "random"}
+
+
+def evaluation_seed(training_seed: int, index: int) -> int:
+    """Held-out episode seed: a separate namespace never used for training resets."""
+    return 1_000_000_000 + training_seed * 1000 + index
 
 
 @dataclass(frozen=True)
@@ -137,8 +142,8 @@ def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwarg
     if config.agent in CONNECTOME_AGENTS and policy == "MlpPolicy" and policy_kwargs is None:
         policy, policy_kwargs = connectome_policy(config)
     kwargs = dict(policy_kwargs) if policy_kwargs is not None else {"net_arch": {"pi": [64, 64], "vf": [64, 64]}}
-    for key, value in features_extractor_kwargs(config.sensory_transform).items():
-        kwargs.setdefault(key, value)
+    if "features_extractor_class" not in kwargs:
+        kwargs.update(features_extractor_kwargs(config.sensory_transform, arena_floor(env)))
     return PPO(policy, env, device="cpu", verbose=0, policy_kwargs=kwargs, **options)
 
 
@@ -294,8 +299,7 @@ def train_run(directory: Path, resume: bool = False) -> None:
                 if (directory / "STOP").exists():
                     publish(status="stopped", message="Evaluation stopped. Checkpoint retained.")
                     return
-                # A separate explicit seed namespace; never used for training resets.
-                eval_seed = 1_000_000_000 + settings.seed * 1000 + index
+                eval_seed = evaluation_seed(settings.seed, index)
                 for label in EVALUATION_POLICIES:
                     obs, _ = evaluation_env.reset(seed=eval_seed)
                     rng = np.random.default_rng(eval_seed + 1)

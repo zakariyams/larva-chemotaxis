@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--evaluation-episodes", type=int, default=100)
     parser.add_argument("--transforms", nargs="+", default=["linear", "log"], choices=["linear", "log"])
     parser.add_argument("--agent", choices=AGENTS, default="ppo_mlp")
+    parser.add_argument("--experiment", default="scratch",
+                        help="Label grouping this run with related runs (see experiments.runs)")
     args = parser.parse_args()
     rows = []
     for transform in args.transforms:
@@ -33,7 +35,7 @@ def main():
             run_id = uuid4().hex
             directory = RUNS / run_id
             directory.mkdir(parents=True)
-            write_json(directory / "config.json", {"agent": args.agent, "environment": asdict(FruitEnvConfig(seed=seed)),
+            write_json(directory / "config.json", {"experiment": args.experiment, "agent": args.agent, "environment": asdict(FruitEnvConfig(seed=seed)),
                        "training": asdict(settings), "architecture": architecture_label(settings), "device": "cpu",
                        "note": "experiments.compare_sensory"})
             write_json(directory / "status.json", initial_status(run_id, settings))
