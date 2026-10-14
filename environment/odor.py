@@ -52,3 +52,24 @@ class OdorField:
             readings += rng.normal(0.0, self.noise_std, size=2)
         return np.clip(readings, 0.0, 1.0).astype(np.float32)
 
+    def read_channels(
+        self,
+        agent_position: NDArray[np.float64],
+        heading: float,
+        sources: list[tuple[NDArray[np.float64], NDArray[np.float64]]],
+        rng: np.random.Generator,
+    ) -> NDArray[np.float32]:
+        """Receptor-channel readings ``[left channels..., right channels...]``.
+
+        ``sources`` are (position, receptor profile) pairs. Each channel sums
+        ``profile[r] * concentration`` over sources, adds independent noise and
+        saturates at 1, like a receptor at its maximum firing rate.
+        """
+        left_position, right_position = self.sensor_positions(agent_position, heading)
+        sides = [sum(profile * self.concentration(sensor, position) for position, profile in sources)
+                 for sensor in (left_position, right_position)]
+        readings = np.concatenate(sides).astype(np.float64)
+        if self.noise_std:
+            readings += rng.normal(0.0, self.noise_std, size=readings.shape)
+        return np.clip(readings, 0.0, 1.0).astype(np.float32)
+

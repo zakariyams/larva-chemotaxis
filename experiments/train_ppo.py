@@ -38,8 +38,17 @@ if __name__ == "__main__":
     parser.add_argument("--agent", choices=AGENTS, default="ppo_mlp")
     parser.add_argument("--sensory-transform", choices=["log", "linear"], default="log",
                         help="Fixed odor transduction before the policy; 'linear' is the pre-fix ablation")
+    parser.add_argument("--receptor-channels", type=int, default=0,
+                        help="Observe N receptor channels per side (21 = larval ORN types); 0 = two odor values")
+    parser.add_argument("--poison", action="store_true", help="Add a poisonous second source (needs channels)")
+    parser.add_argument("--odor-similarity", type=float, default=0.0,
+                        help="Cosine similarity of fruit and poison receptor profiles (0-1)")
+    parser.add_argument("--poison-reward", type=float, default=FruitEnvConfig.poison_reward)
     args = parser.parse_args()
     directories = args.run_dir
+    environment = FruitEnvConfig(seed=args.seed, receptor_channels=args.receptor_channels,
+                                 poison_enabled=args.poison, odor_similarity=args.odor_similarity,
+                                 poison_reward=args.poison_reward)
     if directories is None:
         settings = TrainingConfig(total_timesteps=args.steps, seed=args.seed,
                                   evaluation_episodes=args.evaluation_episodes,
@@ -47,7 +56,7 @@ if __name__ == "__main__":
         run_id = uuid4().hex
         directory = RUNS / run_id
         directory.mkdir(parents=True)
-        write_json(directory / "config.json", {"agent": args.agent, "environment": asdict(FruitEnvConfig(seed=args.seed)),
+        write_json(directory / "config.json", {"agent": args.agent, "environment": asdict(environment),
                    "training": asdict(settings), "architecture": architecture_label(settings), "device": "cpu"})
         write_json(directory / "status.json", initial_status(run_id, settings))
         print(f"Run artifacts: {directory}", flush=True)

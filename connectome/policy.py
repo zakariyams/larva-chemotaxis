@@ -5,6 +5,7 @@ the MLP baseline, and the shared log-odor sensory stage feeds both.
 
 Actor dynamics (no memory between environment steps):
     u      = ORN drive: gain_i * log_odor(side of i) + bias_i on ORN nodes, 0 elsewhere
+             (with receptor channels: log of ORN i's own receptor channel on its side)
     r_0    = 0
     r_k+1  = softplus(r_k @ W + u + b)        for k = 0 .. settle_steps-1
     latent = r_K[readout]                     -> SB3 action_net (linear) -> 3 action logits
@@ -61,11 +62,15 @@ class ConnectomeNet(nn.Module):
         return W.index_put((self.pre, self.post), self.edge_weights())
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
-        """features: (batch, 2) = [log odor left, log odor right]."""
+        """features: (batch, 2) = [log odor left, log odor right], or (batch, 2R) receptor
+        channels [left r=0..R-1, right r=0..R-1] with channel r driving the ORN of receptor r."""
         batch = features.shape[0]
         orn_idx = torch.cat([self.orn_left, self.orn_right])
-        side_input = torch.cat([features[:, :1].expand(-1, len(self.orn_left)),
-                                features[:, 1:2].expand(-1, len(self.orn_right))], dim=1)
+        if features.shape[1] == 2:
+            side_input = torch.cat([features[:, :1].expand(-1, len(self.orn_left)),
+                                    features[:, 1:2].expand(-1, len(self.orn_right))], dim=1)
+        else:
+            side_input = features   # already in orn_left then orn_right order
         drive = torch.zeros(batch, self.n, device=features.device, dtype=features.dtype)
         drive[:, orn_idx] = self.orn_gain * side_input + self.orn_bias
         W = self.weight_matrix()
@@ -80,8 +85,10 @@ class ConnectomeActorCritic(nn.Module):
 
     def __init__(self, feature_dim: int, graph, settle_steps: int):
         super().__init__()
-        if feature_dim != 2:
-            raise ValueError("Connectome agents expect exactly two odor features (left, right).")
+        channels = len(graph.orn_left) + len(graph.orn_right)
+        if feature_dim not in (2, channels) or len(graph.orn_left) != len(graph.orn_right):
+            raise ValueError(f"Connectome agents expect two odor features (left, right) or one per ORN "
+                             f"({channels}); got {feature_dim}.")
         self.policy_net = ConnectomeNet(graph, settle_steps)
         self.value_net = nn.Sequential(nn.Linear(feature_dim, 64), nn.Tanh(), nn.Linear(64, 64), nn.Tanh())
         self.latent_dim_pi = self.policy_net.latent_dim

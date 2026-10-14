@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 
 from config import FruitEnvConfig
 from environment.odor import OdorField
+from environment.receptors import odor_profiles
 from environment.renderer import FruitRenderer
 
 
@@ -24,6 +25,7 @@ class EnvironmentState:
     fruit_position: NDArray[np.float64]
     heading: float
     steps: int = 0
+    poison_position: NDArray[np.float64] | None = None
 
 
 class FruitEnv(gym.Env[NDArray[np.float32], int]):
@@ -40,13 +42,20 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
         if self.config.observation_mode == "position":
             self.observation_space = spaces.Box(0.0, 1.0, shape=(5,), dtype=np.float32)
         else:
-            self.observation_space = spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32)
+            width = 2 * self.config.receptor_channels if self.config.receptor_channels else 2
+            self.observation_space = spaces.Box(0.0, 1.0, shape=(width,), dtype=np.float32)
 
         self._odor_field = OdorField(
             decay=self.config.odor_decay,
             sensor_offset=self.config.odor_sensor_offset,
             noise_std=self.config.odor_noise_std,
         )
+        self.fruit_profile: NDArray[np.float64] | None = None
+        self.poison_profile: NDArray[np.float64] | None = None
+        if self.config.receptor_channels:
+            self.fruit_profile, self.poison_profile = odor_profiles(
+                self.config.receptor_channels, self.config.odor_similarity, self.config.odor_profile_seed
+            )
         self._state: EnvironmentState | None = None
         self._renderer: FruitRenderer | None = None
         self._has_reset = False
@@ -73,9 +82,11 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             ],
             dtype=np.float64,
         )
-        agent_position = self._sample_agent_position(fruit_position)
+        # Without poison the draw order is unchanged, so legacy seeds give the same episodes.
+        poison_position = self._sample_poison_position(fruit_position) if self.config.poison_enabled else None
+        agent_position = self._sample_agent_position(fruit_position, poison_position)
         heading = float(self.np_random.uniform(0.0, 2.0 * math.pi))
-        self._state = EnvironmentState(agent_position, fruit_position, heading)
+        self._state = EnvironmentState(agent_position, fruit_position, heading, poison_position=poison_position)
         self._has_reset = True
 
         observation = self._get_observation()
@@ -108,11 +119,18 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             self._state.heading = (self._state.heading - self.config.turn_angle) % (2.0 * math.pi)
 
         self._state.steps += 1
-        terminated = self._distance_to_target() <= self.config.fruit_radius
+        reached = self._distance_to_target() <= self.config.fruit_radius
+        poisoned = self._distance_to_poison() <= self.config.fruit_radius
+        terminated = reached or poisoned
         truncated = self._state.steps >= self.config.max_steps and not terminated
-        reward = self.config.target_reward if terminated else self.config.step_penalty
+        if reached:
+            reward = self.config.target_reward
+        elif poisoned:
+            reward = self.config.poison_reward
+        else:
+            reward = self.config.step_penalty
         observation = self._get_observation()
-        info = self._get_info(target_reached=terminated)
+        info = self._get_info(target_reached=reached, poisoned=poisoned)
         if self.render_mode == "human":
             self.render()
         return observation, float(reward), terminated, truncated, info
@@ -139,6 +157,7 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             steps=self._state.steps,
             max_steps=self.config.max_steps,
             odor_field=self._odor_field if self.config.odor_enabled else None,
+            poison_position=self._state.poison_position,
         )
 
     def close(self) -> None:
@@ -167,7 +186,17 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
                 "left_position": left_position.tolist(),
                 "right_position": right_position.tolist(),
             }
+            if self.config.receptor_channels:
+                # Noise-free channel readings, so inspection never draws from the episode RNG.
+                sensors["channels"] = {
+                    side: np.clip(sum(profile * self._odor_field.concentration(sensor, source)
+                                      for source, profile in self._odor_sources()), 0.0, 1.0).tolist()
+                    for side, sensor in (("left", left_position), ("right", right_position))
+                }
+        poison = self._state.poison_position
         return {
+            "poison_position": poison.tolist() if poison is not None else None,
+            "distance_to_poison": self._distance_to_poison() if poison is not None else None,
             "agent_position": self._state.agent_position.tolist(),
             "fruit_position": self._state.fruit_position.tolist(),
             "heading": self._state.heading,
@@ -176,19 +205,49 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             "sensors": sensors,
         }
 
-    def _sample_agent_position(self, fruit_position: NDArray[np.float64]) -> NDArray[np.float64]:
+    def _sample_poison_position(self, fruit_position: NDArray[np.float64]) -> NDArray[np.float64]:
+        radius = self.config.fruit_radius
+        for _ in range(1_000):
+            candidate = np.array(
+                [
+                    self.np_random.uniform(radius, self.config.arena_width - radius),
+                    self.np_random.uniform(radius, self.config.arena_height - radius),
+                ],
+                dtype=np.float64,
+            )
+            if np.linalg.norm(candidate - fruit_position) >= self.config.source_separation:
+                return candidate
+        raise RuntimeError("Could not place the poison at the required separation.")
+
+    def _sample_agent_position(
+        self, fruit_position: NDArray[np.float64], poison_position: NDArray[np.float64] | None = None
+    ) -> NDArray[np.float64]:
         for _ in range(1_000):
             candidate = self.np_random.uniform(
                 low=np.array([0.0, 0.0]),
                 high=np.array([self.config.arena_width, self.config.arena_height]),
             ).astype(np.float64)
-            if np.linalg.norm(candidate - fruit_position) > self.config.fruit_radius:
+            clear_of_poison = poison_position is None or np.linalg.norm(candidate - poison_position) > self.config.fruit_radius
+            if np.linalg.norm(candidate - fruit_position) > self.config.fruit_radius and clear_of_poison:
                 return candidate
         raise RuntimeError("Could not sample a non-overlapping agent position.")
 
     def _distance_to_target(self) -> float:
         assert self._state is not None
         return float(np.linalg.norm(self._state.agent_position - self._state.fruit_position))
+
+    def _distance_to_poison(self) -> float:
+        assert self._state is not None
+        if self._state.poison_position is None:
+            return math.inf
+        return float(np.linalg.norm(self._state.agent_position - self._state.poison_position))
+
+    def _odor_sources(self) -> list[tuple[NDArray[np.float64], NDArray[np.float64]]]:
+        assert self._state is not None and self.fruit_profile is not None and self.poison_profile is not None
+        sources = [(self._state.fruit_position, self.fruit_profile)]
+        if self._state.poison_position is not None:
+            sources.append((self._state.poison_position, self.poison_profile))
+        return sources
 
     def _get_observation(self) -> NDArray[np.float32]:
         assert self._state is not None
@@ -204,7 +263,11 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
                 dtype=np.float32,
             )
         if not self.config.odor_enabled:
-            return np.zeros(2, dtype=np.float32)
+            return np.zeros(self.observation_space.shape, dtype=np.float32)
+        if self.config.receptor_channels:
+            return self._odor_field.read_channels(
+                self._state.agent_position, self._state.heading, self._odor_sources(), self.np_random
+            )
         return self._odor_field.read(
             self._state.agent_position,
             self._state.heading,
@@ -212,8 +275,8 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             self.np_random,
         )
 
-    def _get_info(self, *, target_reached: bool) -> dict[str, Any]:
+    def _get_info(self, *, target_reached: bool, poisoned: bool = False) -> dict[str, Any]:
         assert self._state is not None
         # Coordinates and distance stay out of info so odor-mode agents cannot
         # accidentally consume privileged navigation information.
-        return {"steps": self._state.steps, "target_reached": target_reached}
+        return {"steps": self._state.steps, "target_reached": target_reached, "poisoned": poisoned}

@@ -62,7 +62,7 @@ def test_resume_continues_from_checkpoint_and_trims_later_episodes(tmp_path):
     assert state["timesteps"] == 128 and state["resumed_from"] == 64 and state["resume_count"] == 1
     assert PPO.load(str(tmp_path / "model.zip"))._n_updates > before
     rows = episode_rows(tmp_path)
-    assert rows[0] == ["episode", "timesteps", "reward", "steps", "success"]
+    assert rows[0] == ["episode", "timesteps", "reward", "steps", "success", "poisoned"]
     assert all(row[0] != "episode" for row in rows[1:])            # exactly one header
     assert [int(r[0]) for r in rows[1:]] == list(range(1, len(rows)))  # numbering continues
     assert all(int(r[1]) <= 128 for r in rows[1:])                   # the post-checkpoint row was dropped

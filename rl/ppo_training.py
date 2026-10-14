@@ -142,7 +142,7 @@ def build_model(env, config: TrainingConfig, *, policy="MlpPolicy", policy_kwarg
     return PPO(policy, env, device="cpu", verbose=0, policy_kwargs=kwargs, **options)
 
 
-EPISODE_FIELDS = ("episode", "timesteps", "reward", "steps", "success")
+EPISODE_FIELDS = ("episode", "timesteps", "reward", "steps", "success", "poisoned")
 
 
 def save_checkpoint(model, directory: Path) -> None:
@@ -166,7 +166,8 @@ def load_episode_rows(directory: Path, up_to_timestep: int) -> list[dict]:
                 continue
             rows.append({"episode": len(rows) + 1, "timesteps": int(record["timesteps"]),
                          "reward": float(record["reward"]), "steps": int(record["steps"]),
-                         "success": record["success"] == "True"})
+                         "success": record["success"] == "True",
+                         "poisoned": record.get("poisoned") == "True"})
     partial = path.with_name("episodes.csv.tmp")
     with partial.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=EPISODE_FIELDS)
@@ -226,12 +227,12 @@ def train_run(directory: Path, resume: bool = False) -> None:
             start_step = int(model.num_timesteps)
             env_seed = int(np.random.SeedSequence([settings.seed, start_step]).generate_state(1)[0] % 2**31)
             env = Monitor(FruitEnv(replace(env_config, seed=env_seed, render_mode=None)),
-                          info_keywords=("target_reached",))
+                          info_keywords=("target_reached", "poisoned"))
             model.set_env(env)
             episode_rows = load_episode_rows(directory, start_step)
         else:
             env = Monitor(FruitEnv(replace(env_config, seed=settings.seed, render_mode=None)),
-                          info_keywords=("target_reached",))
+                          info_keywords=("target_reached", "poisoned"))
             model = build_model(env, settings)
             start_step = 0
             episode_rows = []
@@ -244,7 +245,8 @@ def train_run(directory: Path, resume: bool = False) -> None:
                         episode = info["episode"]
                         row = {"episode": len(episode_rows) + 1, "timesteps": self.num_timesteps,
                                "reward": float(episode["r"]), "steps": int(episode["l"]),
-                               "success": bool(episode["target_reached"])}
+                               "success": bool(episode["target_reached"]),
+                               "poisoned": bool(episode["poisoned"])}
                         episode_rows.append(row)
                         with (directory / "episodes.csv").open("a", newline="", encoding="utf-8") as file:
                             writer = csv.DictWriter(file, fieldnames=EPISODE_FIELDS)
@@ -310,12 +312,13 @@ def train_run(directory: Path, resume: bool = False) -> None:
                             action, _ = model.predict(obs, deterministic=False)
                         else:
                             action = rng.integers(3)
-                        obs, reward, terminated, truncated, _ = evaluation_env.step(int(action))
+                        obs, reward, terminated, truncated, info = evaluation_env.step(int(action))
                         reward_sum += reward
                         if terminated or truncated:
                             break
                     results.append({"policy": label, "seed": eval_seed, "reward": reward_sum,
-                                    "steps": step, "success": terminated})
+                                    "steps": step, "success": bool(info["target_reached"]),
+                                    "poisoned": bool(info["poisoned"])})
                 publish(evaluation_done=index + 1)
         finally:
             evaluation_env.close()
@@ -325,6 +328,8 @@ def train_run(directory: Path, resume: bool = False) -> None:
             successes = [r["steps"] for r in rows if r["success"]]
             summary[label] = {"episodes": len(rows), "success_rate": float(np.mean([r["success"] for r in rows])),
                               "mean_reward": float(np.mean([r["reward"] for r in rows])),
+                              "poison_rate": float(np.mean([r["poisoned"] for r in rows])),
+                              "timeout_rate": float(np.mean([not (r["success"] or r["poisoned"]) for r in rows])),
                               "mean_steps": float(np.mean([r["steps"] for r in rows])),
                               "successful_mean_steps": float(np.mean(successes)) if successes else None}
         write_json(directory / "evaluation.json", {"summary": summary, "episodes": results})

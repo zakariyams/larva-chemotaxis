@@ -32,6 +32,18 @@ class FruitEnvConfig:
     odor_sensor_offset: float = 0.15
     target_reward: float = 1.0
     step_penalty: float = -0.01
+    # Odor identity (environment/receptors.py). 0 keeps the original two-value
+    # observation [left, right]; N > 0 observes N receptor channels per side,
+    # ordered [left channels..., right channels...].
+    receptor_channels: int = 0
+    # A second, poisonous source: a terminal state with ``poison_reward``. Needs
+    # receptor channels, otherwise fruit and poison smell identical.
+    poison_enabled: bool = False
+    poison_reward: float = -5.0
+    odor_similarity: float = 0.0
+    odor_profile_seed: int = 0
+    # Minimum centre-to-centre distance between fruit and poison at reset.
+    source_separation: float = 3.0
     render_mode: RenderMode | None = None
     render_size: int = 760
     render_fps: int = 30
@@ -58,6 +70,20 @@ class FruitEnvConfig:
             raise ValueError("odor_noise_std cannot be negative.")
         if self.odor_sensor_offset < 0:
             raise ValueError("odor_sensor_offset cannot be negative.")
+        if self.receptor_channels < 0:
+            raise ValueError("receptor_channels cannot be negative.")
+        if self.poison_enabled:
+            if self.receptor_channels == 0:
+                raise ValueError("A poison source needs receptor_channels > 0; otherwise it is indistinguishable.")
+            # Eating poison must be worse than wandering until timeout, or it becomes an exit.
+            if self.poison_reward >= self.max_steps * self.step_penalty:
+                raise ValueError("poison_reward must be below max_steps * step_penalty (the timeout return).")
+            if self.source_separation < 2 * self.fruit_radius:
+                raise ValueError("source_separation must keep the sources from overlapping.")
+            if self.source_separation >= min(self.arena_width, self.arena_height) - 2 * self.fruit_radius:
+                raise ValueError("source_separation is too large for this arena.")
+        if not 0.0 <= self.odor_similarity <= 1.0:
+            raise ValueError("odor_similarity must be in [0, 1].")
         if self.render_mode not in (None, "human", "rgb_array"):
             raise ValueError("render_mode must be None, 'human', or 'rgb_array'.")
         if self.render_size <= 0 or self.render_fps <= 0:

@@ -51,6 +51,23 @@ class GraphSpec:
         return self.synapses / totals[self.post]
 
 
+def orns_by_receptor(names, classes, side: str) -> np.ndarray:
+    """ORN node indices of one side, ordered like `environment.receptors.RECEPTOR_TYPES`.
+
+    With receptor-channel observations, channel r drives exactly the ORN expressing
+    receptor r (each larval ORN expresses one receptor type). With the original two
+    odor values every ORN of a side gets the same reading, so the order is irrelevant.
+    """
+    from connectome.berck2016 import side_of
+    from environment.receptors import RECEPTOR_TYPES
+
+    index = {n.removesuffix(f" ORN {side}"): i for i, (n, c) in enumerate(zip(names, classes))
+             if c == "ORN" and side_of(n) == side}
+    if set(index) != set(RECEPTOR_TYPES):
+        raise ValueError(f"{side} ORNs {sorted(index)} do not match RECEPTOR_TYPES.")
+    return np.array([index[r] for r in RECEPTOR_TYPES])
+
+
 def bio_graph(data_dir=None) -> GraphSpec:
     from connectome.berck2016 import DATA_DIR, load_circuit, side_of, sign
 
@@ -64,8 +81,8 @@ def bio_graph(data_dir=None) -> GraphSpec:
         kind="bio", seed=None, names=tuple(names), classes=tuple(classes),
         pre=pre.astype(np.int64), post=post.astype(np.int64), synapses=M[pre, post].astype(np.float64),
         signs=np.array([sign(n) for n in names], dtype=np.int64),
-        orn_left=np.array([i for i, (n, c) in enumerate(zip(names, classes)) if c == "ORN" and side_of(n) == "left"]),
-        orn_right=np.array([i for i, (n, c) in enumerate(zip(names, classes)) if c == "ORN" and side_of(n) == "right"]),
+        orn_left=orns_by_receptor(names, classes, "left"),
+        orn_right=orns_by_receptor(names, classes, "right"),
         readout=np.array([i for i, c in enumerate(classes) if c in READOUT_CLASSES]),
     )
 

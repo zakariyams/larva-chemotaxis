@@ -32,6 +32,7 @@ class FruitRenderer:
     LIME: Color = (157, 232, 89)
     ORANGE: Color = (255, 165, 72)
     FRUIT: Color = (246, 79, 91)
+    POISON: Color = (150, 90, 220)
 
     def __init__(self, width: float, height: float, size: int, fps: int) -> None:
         self.width = width
@@ -59,6 +60,7 @@ class FruitRenderer:
         steps: int,
         max_steps: int,
         odor_field: OdorField | None,
+        poison_position: NDArray[np.float64] | None = None,
     ) -> NDArray[np.uint8] | None:
         """Draw one frame without mutating environment or observation state."""
         if self._user_closed:
@@ -92,6 +94,7 @@ class FruitRenderer:
             fruit_position,
             fruit_radius,
             odor_field,
+            poison_position,
         )
         if not compact:
             self._draw_telemetry(
@@ -191,6 +194,7 @@ class FruitRenderer:
         fruit_position: NDArray[np.float64],
         fruit_radius: float,
         odor_field: OdorField | None,
+        poison_position: NDArray[np.float64] | None = None,
     ) -> None:
         pygame.draw.rect(surface, (8, 19, 31), rect, border_radius=12)
         inner = rect.inflate(-12, -12)
@@ -205,6 +209,8 @@ class FruitRenderer:
         self._draw_axis_labels(surface, inner)
         self._draw_trail(surface, pygame, inner)
         self._draw_fruit(surface, pygame, inner, fruit_position, fruit_radius)
+        if poison_position is not None:
+            self._draw_poison(surface, pygame, inner, poison_position, fruit_radius)
         if odor_field is not None and self._show_sensors:
             self._draw_sensors(surface, pygame, inner, agent_position, heading, odor_field)
         self._draw_fly(surface, pygame, inner, agent_position, heading)
@@ -264,6 +270,22 @@ class FruitRenderer:
             alpha = round(20 + 120 * index / len(points))
             pygame.draw.line(overlay, (*self.CYAN, alpha), points[index - 1], points[index], 2)
         surface.blit(overlay, (0, 0))
+
+    def _draw_poison(
+        self,
+        surface: object,
+        pygame: object,
+        rect: object,
+        position: NDArray[np.float64],
+        radius: float,
+    ) -> None:
+        center = self._to_screen(position, rect)
+        scale = min(rect.width / self.width, rect.height / self.height)
+        pixel_radius = max(5, round(radius * scale))
+        pygame.draw.circle(surface, self.POISON, center, pixel_radius)
+        arm = max(2, pixel_radius // 2)
+        for dx in (-arm, arm):
+            pygame.draw.line(surface, self.TEXT, (center[0] - arm, center[1] - dx), (center[0] + arm, center[1] + dx), 2)
 
     def _draw_fruit(
         self,

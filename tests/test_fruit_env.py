@@ -15,7 +15,7 @@ def test_gymnasium_contract_and_observation_space() -> None:
     observation, info = env.reset(seed=10)
 
     assert env.observation_space.contains(observation)
-    assert info == {"steps": 0, "target_reached": False}
+    assert info == {"steps": 0, "target_reached": False, "poisoned": False}
     env.close()
 
 

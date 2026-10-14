@@ -1,0 +1,114 @@
+"""Receptor-channel observations, the poison source and per-receptor ORN input."""
+from dataclasses import asdict
+from uuid import uuid4
+
+import numpy as np
+import pytest
+from gymnasium.utils.env_checker import check_env
+
+from config import FruitEnvConfig
+from environment import FruitEnv
+from environment.receptors import RECEPTOR_TYPES, cosine, odor_profiles
+
+POISON = dict(receptor_channels=21, poison_enabled=True, odor_similarity=0.8)
+
+
+def test_defaults_keep_the_original_task():
+    legacy = FruitEnv(FruitEnvConfig())
+    observation, info = legacy.reset(seed=5)
+    assert observation.shape == (2,) and info["poisoned"] is False
+    assert legacy.debug_state()["poison_position"] is None
+    # Receptor channels without poison keep the same episode layout (no extra RNG draws).
+    channels = FruitEnv(FruitEnvConfig(receptor_channels=21))
+    channels.reset(seed=5)
+    assert channels.debug_state()["fruit_position"] == legacy.debug_state()["fruit_position"]
+    assert channels.debug_state()["agent_position"] == legacy.debug_state()["agent_position"]
+
+
+@pytest.mark.parametrize("similarity", [0.0, 0.5, 0.8, 0.95, 1.0])
+def test_profiles_reach_requested_similarity(similarity):
+    fruit, poison = odor_profiles(21, similarity, seed=0)
+    assert fruit.max() == pytest.approx(1.0) and poison.max() == pytest.approx(1.0)
+    assert (fruit >= 0).all() and (poison >= 0).all()
+    base = cosine(*odor_profiles(21, 0.0, seed=0))
+    assert cosine(fruit, poison) == pytest.approx(max(similarity, base), abs=1e-6)
+
+
+def test_single_source_channels_follow_the_fruit_profile():
+    env = FruitEnv(FruitEnvConfig(receptor_channels=21))
+    check_env(env, skip_render_check=True)
+    observation, _ = env.reset(seed=3)
+    assert observation.shape == (42,)
+    left, right = observation[:21], observation[21:]
+    scalar = env.debug_state()["sensors"]
+    assert np.allclose(left, np.clip(env.fruit_profile * scalar["left"], 0, 1), atol=1e-6)
+    assert np.allclose(right, np.clip(env.fruit_profile * scalar["right"], 0, 1), atol=1e-6)
+
+
+def test_poison_is_separated_terminal_and_penalized():
+    config = FruitEnvConfig(**POISON)
+    env = FruitEnv(config)
+    check_env(env, skip_render_check=True)
+    for seed in range(50):
+        env.reset(seed=seed)
+        state = env.debug_state()
+        gap = np.linalg.norm(np.subtract(state["fruit_position"], state["poison_position"]))
+        assert gap >= config.source_separation
+        assert state["distance_to_poison"] > config.fruit_radius
+    env.reset(seed=1)
+    env._state.agent_position = env._state.poison_position.copy()   # step onto the poison by turning in place
+    _, reward, terminated, truncated, info = env.step(1)
+    assert terminated and not truncated and info["poisoned"] and not info["target_reached"]
+    assert reward == config.poison_reward
+
+
+def test_poison_rejects_indistinguishable_or_cheap_setups():
+    with pytest.raises(ValueError, match="receptor_channels"):
+        FruitEnvConfig(poison_enabled=True)
+    with pytest.raises(ValueError, match="timeout"):
+        FruitEnvConfig(**POISON, poison_reward=-1.0)   # timeout costs -2, so poison would be an exit
+
+
+pytest.importorskip("openpyxl")
+from connectome.berck2016 import DATA_DIR, FILES  # noqa: E402
+
+needs_data = pytest.mark.skipif(not all((DATA_DIR / f).is_file() for f in FILES.values()),
+                                reason="Download eLife 14859 supplementary files 1 and 2 into data/raw/berck2016/")
+
+
+@needs_data
+def test_channel_r_drives_only_the_orn_of_receptor_r():
+    import torch
+    from connectome.graph import build_graph
+    from connectome.policy import ConnectomeNet
+
+    graph = build_graph("bio")
+    for side, nodes in (("left", graph.orn_left), ("right", graph.orn_right)):
+        assert [graph.names[i] for i in nodes] == [f"{r} ORN {side}" for r in RECEPTOR_TYPES]
+    net = ConnectomeNet(graph, settle_steps=1)   # one step from rest: rates show the ORN drive only
+    with torch.no_grad():
+        base = torch.full((1, 42), -5.0)
+        probe = base.clone()
+        probe[0, 7] = 0.0                    # left channel 7 = receptor 42a
+        net.readout = torch.arange(graph.n)
+        changed = (net(probe) - net(base)).abs()[0] > 1e-6
+    assert changed.nonzero().flatten().tolist() == [int(graph.orn_left[7])]
+
+
+@needs_data
+@pytest.mark.parametrize("agent", ["ppo_mlp", "ppo_bio"])
+def test_training_reports_poison_outcomes(tmp_path, agent):
+    from rl.experiment_store import read_json, write_json
+    from rl.ppo_training import TrainingConfig, initial_status, train_run
+
+    settings = TrainingConfig(total_timesteps=64, n_steps=32, batch_size=16, n_epochs=1,
+                              evaluation_episodes=3, seed=7, agent=agent)
+    write_json(tmp_path / "config.json", {"training": asdict(settings),
+               "environment": asdict(FruitEnvConfig(max_steps=10, **{**POISON, "poison_reward": -5.0}))})
+    write_json(tmp_path / "status.json", initial_status(uuid4().hex, settings))
+    train_run(tmp_path)
+    state = read_json(tmp_path / "status.json")
+    assert state["status"] == "completed", state
+    summary = state["evaluation"]["ppo"]
+    assert summary["success_rate"] + summary["poison_rate"] + summary["timeout_rate"] == pytest.approx(1.0)
+    assert "poisoned" in (tmp_path / "episodes.csv").read_text().splitlines()[0]
