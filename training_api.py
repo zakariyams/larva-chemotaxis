@@ -17,7 +17,7 @@ from typing import Literal
 
 from rl import experiment_store as store
 from rl.grading import grade_runs
-from rl.ppo_training import CONNECTOME_AGENTS, TrainingConfig, architecture_label, initial_status
+from rl.ppo_training import CONNECTOME_AGENTS, TrainingConfig, architecture_label, initial_status, tie_odor_pair
 
 MAX_BATCH_RUNS = 20
 
@@ -158,7 +158,8 @@ def start_run(payload: TrainingPayload):
             run_id = uuid4().hex
             directory = store.RUNS / run_id
             directory.mkdir(parents=True)
-            store.write_json(directory / "config.json", {"experiment": "dashboard", "agent": payload.agent, "environment": asdict(config),
+            store.write_json(directory / "config.json", {"experiment": "dashboard", "agent": payload.agent,
+                             "environment": asdict(tie_odor_pair(config, settings.seed)),
                              "training": asdict(settings), "architecture": architecture_label(settings), "device": "cpu"})
             state = initial_status(run_id, settings)
             state.update(managed_by_api=True, server_pid=os.getpid(), batch_id=batch_id,

@@ -37,10 +37,7 @@ class OdorFollowAgent(BaseAgent):
         self.reset()
 
     def act(self, observation: Observation) -> int:
-        # Receptor channels ([left..., right...]) are summed per side: the rule
-        # cannot tell odors apart, so with a poison it heads for the stronger smell.
-        half = len(observation) // 2
-        left, right = float(np.sum(observation[:half])), float(np.sum(observation[half:]))
+        left, right = self.side_signals(observation)
         total = left + right
         balance = (left - right) / total if total > 0 else 0.0
         toward_stronger = TURN_LEFT if balance >= 0 else TURN_RIGHT
@@ -51,6 +48,12 @@ class OdorFollowAgent(BaseAgent):
             action = FORWARD
         self._last_action, self._last_total = action, total
         return action
+
+    def side_signals(self, observation: Observation) -> tuple[float, float]:
+        """One odor value per side. Receptor channels ([left..., right...]) are summed:
+        this rule cannot tell odors apart, so with a poison it heads for the stronger smell."""
+        half = len(observation) // 2
+        return float(np.sum(observation[:half])), float(np.sum(observation[half:]))
 
     def observe(self, observation, action, reward, next_observation, done) -> None:
         pass
@@ -64,3 +67,38 @@ class OdorFollowAgent(BaseAgent):
 
     def load(self, path: str | Path) -> None:
         raise NotImplementedError("OdorFollowAgent is hand-coded; it has no learned state to load.")
+
+
+class InformedFollowAgent(OdorFollowAgent):
+    """The same rule, told what the learner must discover: which odor is the fruit.
+
+    Given the fruit and poison receptor profiles, each side's channels are a linear
+    mix ``c_fruit * fruit + c_poison * poison`` (environment/odor.py, before
+    saturation), so a least-squares fit recovers the fruit's concentration and the
+    rule follows that alone. Any two distinct profiles separate exactly, so this
+    reaches the privileged oracle at every odor similarity. It is the reference for
+    "a designer who knows the answer"; a trained agent only gets the reward.
+    """
+
+    def __init__(self, fruit_profile, other_profiles=(), deadband: float = 0.02) -> None:
+        basis = [np.asarray(fruit_profile, dtype=np.float64)] + [np.asarray(p, dtype=np.float64)
+                                                                  for p in other_profiles]
+        self._unmix = np.linalg.pinv(np.stack(basis, axis=1))[0]   # row giving the fruit coefficient
+        super().__init__(deadband)
+
+    def side_signals(self, observation: Observation) -> tuple[float, float]:
+        half = len(observation) // 2
+        if half != len(self._unmix):
+            raise ValueError(f"Profiles have {len(self._unmix)} channels; observation has {half} per side.")
+        sides = np.asarray(observation, dtype=np.float64).reshape(2, half)
+        left, right = np.maximum(sides @ self._unmix, 0.0)
+        return float(left), float(right)
+
+    @classmethod
+    def for_env(cls, env, deadband: float = 0.02) -> "InformedFollowAgent":
+        """Built from a FruitEnv with receptor channels (its fixed fruit/poison profiles)."""
+        env = getattr(env, "unwrapped", env)
+        if env.fruit_profile is None:
+            raise ValueError("The informed rule needs receptor channels.")
+        others = [env.poison_profile] if env.config.poison_enabled else []
+        return cls(env.fruit_profile, others, deadband)

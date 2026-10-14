@@ -8,9 +8,14 @@ Rungs, each adding one change so a failure can be attributed:
   R4 very similar + poison profile at cosine similarity 0.95
 
 Every learned agent is trained with the standard train_run (PPO settings, held-out
-evaluation seeds). Two hand-coded references run on the same evaluation episodes:
+evaluation seeds). With receptor channels each seed gets its own fruit/poison odor
+pair (rl.ppo_training.tie_odor_pair). Three hand-coded references run on the same
+evaluation episodes:
   follower  agents/odor_follow_agent.py on the summed channels: it cannot tell
             the odors apart
+  informed  the same rule told the receptor profiles and which odor is the fruit
+            (InformedFollowAgent): what a designer who knows the answer can build;
+            a trained agent must learn that from reward alone
   oracle    the same rule on the fruit's odor alone, read from privileged state:
             a navigation ceiling that needs no discrimination
 """
@@ -27,7 +32,7 @@ import numpy as np
 
 from config import FruitEnvConfig
 from rl.experiment_store import RUNS, read_json, write_json
-from rl.ppo_training import TrainingConfig, architecture_label, initial_status, train_run
+from rl.ppo_training import TrainingConfig, architecture_label, initial_status, tie_odor_pair, train_run
 
 RUNGS = {
     "R0 original": {},
@@ -38,13 +43,21 @@ RUNGS = {
 }
 AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph")
 OUT = Path(__file__).resolve().parents[1] / "data" / "odor_identity"
-def evaluate_rule(env_config: FruitEnvConfig, seed: int, episodes: int, privileged: bool) -> dict:
-    from agents.odor_follow_agent import OdorFollowAgent
+RULES = ("follower", "informed", "oracle")
+
+
+def rung_environment(rung: str, seed: int) -> FruitEnvConfig:
+    return tie_odor_pair(FruitEnvConfig(seed=seed, **RUNGS[rung]), seed)
+
+
+def evaluate_rule(env_config: FruitEnvConfig, seed: int, episodes: int, rule: str) -> dict:
+    from agents.odor_follow_agent import InformedFollowAgent, OdorFollowAgent
     from environment import FruitEnv
     from rl.ppo_training import evaluation_seed
 
     env = FruitEnv(replace(env_config, render_mode=None))
-    agent = OdorFollowAgent()
+    privileged = rule == "oracle"
+    agent = InformedFollowAgent.for_env(env) if rule == "informed" else OdorFollowAgent()
     outcomes = []
     for index in range(episodes):
         obs, _ = env.reset(seed=evaluation_seed(seed, index))
@@ -64,7 +77,7 @@ def evaluate_rule(env_config: FruitEnvConfig, seed: int, episodes: int, privileg
 
 def prepare(rung: str, agent: str, seed: int, steps: int, episodes: int) -> Path:
     settings = TrainingConfig(total_timesteps=steps, seed=seed, evaluation_episodes=episodes, agent=agent)
-    environment = FruitEnvConfig(seed=seed, **RUNGS[rung])
+    environment = rung_environment(rung, seed)
     run_id = uuid4().hex
     directory = RUNS / run_id
     directory.mkdir(parents=True)
@@ -115,10 +128,12 @@ def main() -> None:
                                        "timeout": row.get("timeout_rate")})
     for rung in args.rungs:
         for seed in args.seeds:
-            config = FruitEnvConfig(seed=seed, **RUNGS[rung])
-            for name, privileged in (("follower", False), ("oracle", True)):
+            config = rung_environment(rung, seed)
+            for name in RULES:
+                if name == "informed" and not config.receptor_channels:
+                    continue
                 results["rules"].append({"rung": rung, "agent": name, "seed": seed,
-                                         **evaluate_rule(config, seed, args.episodes, privileged)})
+                                         **evaluate_rule(config, seed, args.episodes, name)})
     (OUT / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     summarize(results)
 

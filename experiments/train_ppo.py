@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 from config import FruitEnvConfig
 from rl.experiment_store import RUNS, write_json
-from rl.ppo_training import AGENTS, TrainingConfig, architecture_label, initial_status, train_run
+from rl.ppo_training import AGENTS, TrainingConfig, architecture_label, initial_status, tie_odor_pair, train_run
 
 
 def run_batch(directories, resume: bool = False) -> bool:
@@ -71,7 +71,8 @@ if __name__ == "__main__":
     parser.add_argument("--set", metavar="NAME=VALUE", action="append", default=[], type=parse_override,
                         help="Override a TrainingConfig field, e.g. --set learning_rate=0.001 (repeatable)")
     parser.add_argument("--env", metavar="NAME=VALUE", action="append", default=[], type=parse_environment,
-                        help="Override a FruitEnvConfig field, e.g. --env odor_noise_std=0.02 (repeatable)")
+                        help="Override a FruitEnvConfig field, e.g. --env odor_noise_std=0.02 (repeatable). "
+                             "With receptor channels the odor pair follows each seed unless odor_profile_seed is set")
     args = parser.parse_args()
     directories = args.run_dir
     if directories is None:
@@ -85,11 +86,14 @@ if __name__ == "__main__":
                                       evaluation_episodes=args.evaluation_episodes,
                                       sensory_transform=args.sensory_transform, agent=args.agent,
                                       **dict(args.set))
+            environment = FruitEnvConfig(seed=seed, **dict(args.env))
+            if "odor_profile_seed" not in dict(args.env):
+                environment = tie_odor_pair(environment, seed)
             run_id = uuid4().hex
             directory = RUNS / run_id
             directory.mkdir(parents=True)
             write_json(directory / "config.json", {"experiment": args.experiment, "agent": args.agent,
-                       "environment": asdict(FruitEnvConfig(seed=seed, **dict(args.env))), "training": asdict(settings),
+                       "environment": asdict(environment), "training": asdict(settings),
                        "architecture": architecture_label(settings), "device": "cpu",
                        "overrides": dict(args.set)})
             write_json(directory / "status.json", initial_status(run_id, settings))

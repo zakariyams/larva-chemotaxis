@@ -1,4 +1,4 @@
-"""Score the hand-coded odor follower on the same held-out episodes as saved runs.
+"""Score the hand-coded odor rules on the same held-out episodes as saved runs.
 
     .venv\\Scripts\\python.exe -m experiments.evaluate_baselines                       # every completed run
     .venv\\Scripts\\python.exe -m experiments.evaluate_baselines --experiment mlp_log
@@ -6,7 +6,9 @@
 
 For each completed run the rule (agents/odor_follow_agent.py) plays that run's
 arena and exact evaluation seeds, so every row is a paired comparison with the
-run's greedy, sampled and random results. Nothing in data/runs/ is modified; the
+run's greedy, sampled and random results. In receptor-channel arenas a second
+rule, "informed", is told the receptor profiles and which odor is the fruit
+(InformedFollowAgent): what a designer who knows the answer can build. Nothing in data/runs/ is modified; the
 table is also written to data/runtime/baseline_comparison.json.
 """
 import argparse
@@ -14,20 +16,22 @@ from collections import defaultdict
 
 import numpy as np
 
-from agents.odor_follow_agent import OdorFollowAgent
+from agents.odor_follow_agent import InformedFollowAgent, OdorFollowAgent
 from config import FruitEnvConfig
 from environment import FruitEnv
 from experiments.runs import load_runs
 from rl.experiment_store import ROOT, read_json, write_json
 from rl.ppo_training import evaluation_seed
 
-POLICIES = (("ppo", "greedy"), ("ppo_stochastic", "sampled"), ("random", "random"), ("odor_rule", "rule"))
+POLICIES = (("ppo", "greedy"), ("ppo_stochastic", "sampled"), ("random", "random"), ("odor_rule", "rule"),
+            ("informed_rule", "informed"))
 
 
-def evaluate_rule(environment: dict, training_seed: int, episodes: int, deadband: float) -> dict:
+def evaluate_rule(environment: dict, training_seed: int, episodes: int, deadband: float,
+                  informed: bool = False) -> dict:
     """Same summary fields as a run's evaluation.json entries."""
     env = FruitEnv(FruitEnvConfig(**{**environment, "render_mode": None}))
-    agent = OdorFollowAgent(deadband)
+    agent = InformedFollowAgent.for_env(env, deadband) if informed else OdorFollowAgent(deadband)
     rows = []
     try:
         for index in range(episodes):
@@ -51,7 +55,12 @@ def evaluate_rule(environment: dict, training_seed: int, episodes: int, deadband
 
 
 def cell(summary: dict | None) -> str:
-    return f"{summary['success_rate']:>4.0%} {summary['mean_steps']:>5.1f}" if summary else f"{'-':>4} {'-':>5}"
+    """Fruit rate, poison rate (- when the arena has no poison or the run predates it), mean steps."""
+    if not summary:
+        return f"{'-':>4} {'-':>4} {'-':>5}"
+    poison = summary.get("poison_rate")
+    poison = f"{poison:>4.0%}" if poison is not None else f"{'-':>4}"
+    return f"{summary['success_rate']:>4.0%} {poison} {summary['mean_steps']:>5.1f}"
 
 
 def main() -> None:
@@ -76,12 +85,15 @@ def main() -> None:
         # Runs that share arena, seed and episode count share the rule's result.
         key = (tuple(sorted(environment.items())), run["seed"], episodes)
         if key not in cache:
-            cache[key] = evaluate_rule(environment, run["seed"], episodes, args.deadband)
+            cache[key] = {"odor_rule": evaluate_rule(environment, run["seed"], episodes, args.deadband)}
+            if environment.get("receptor_channels"):
+                cache[key]["informed_rule"] = evaluate_rule(environment, run["seed"], episodes, args.deadband,
+                                                            informed=True)
         rows.append({**{k: run[k] for k in ("id", "experiment", "agent", "odor", "seed")},
-                     "evaluation": {**run["evaluation"], "odor_rule": cache[key]}})
+                     "evaluation": {**run["evaluation"], **cache[key]}})
 
-    print("success rate and mean episode length (steps, max 200) on each run's held-out episodes")
-    print(f"  {'id':8}  {'agent':16} {'odor':6} {'seed':>4}  " + "  ".join(f"{name:>10}" for _, name in POLICIES))
+    print("fruit rate, poison rate and mean episode length (steps) on each run's held-out episodes")
+    print(f"  {'id':8}  {'agent':16} {'odor':6} {'seed':>4}  " + "  ".join(f"{name:>15}" for _, name in POLICIES))
     groups = defaultdict(list)
     for row in rows:
         groups[(row["experiment"], row["agent"], row["odor"])].append(row)
@@ -93,11 +105,14 @@ def main() -> None:
         averages = []
         for key, _ in POLICIES:
             values = [row["evaluation"][key] for row in members if key in row["evaluation"]]
+            poison = [v["poison_rate"] for v in values if v.get("poison_rate") is not None]
             averages.append(cell({"success_rate": np.mean([v["success_rate"] for v in values]),
+                                  "poison_rate": np.mean(poison) if len(poison) == len(values) else None,
                                   "mean_steps": np.mean([v["mean_steps"] for v in values])}) if values else cell(None))
         print(f"  {'mean':8}  {'':16} {'':6} {'':>4}  " + "  ".join(averages))
     print("\ngreedy = most-likely action, sampled = PPO sampling / DQN epsilon-greedy, "
-          f"rule = hand-coded odor follower (deadband {args.deadband}).")
+          f"rule = hand-coded odor follower (deadband {args.deadband}),\n"
+          "informed = the rule told which odor is the fruit (receptor-channel arenas only).")
 
     report = ROOT / "data" / "runtime" / "baseline_comparison.json"
     report.parent.mkdir(parents=True, exist_ok=True)

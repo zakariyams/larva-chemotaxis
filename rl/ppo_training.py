@@ -33,6 +33,19 @@ AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph", "dqn_mlp")
 CONNECTOME_AGENTS = {"ppo_bio": "bio", "ppo_random_graph": "random"}
 
 
+def tie_odor_pair(environment: FruitEnvConfig, training_seed: int) -> FruitEnvConfig:
+    """With receptor channels, draw the fruit/poison receptor profiles from the training seed.
+
+    Each seed then learns a different odor pair, so a result is not about one
+    particular pair. Set when a run is created and stored in its config.json, never
+    derived at reset: resumed runs reset with another env seed. Arenas without
+    channels are returned unchanged.
+    """
+    if not environment.receptor_channels:
+        return environment
+    return replace(environment, odor_profile_seed=training_seed)
+
+
 def evaluation_seed(training_seed: int, index: int) -> int:
     """Held-out episode seed: a separate namespace never used for training resets."""
     return 1_000_000_000 + training_seed * 1000 + index

@@ -159,3 +159,72 @@ def test_training_reports_poison_outcomes(tmp_path, agent):
     summary = state["evaluation"]["ppo"]
     assert summary["success_rate"] + summary["poison_rate"] + summary["timeout_rate"] == pytest.approx(1.0)
     assert "poisoned" in (tmp_path / "episodes.csv").read_text().splitlines()[0]
+
+
+def test_informed_rule_with_one_source_acts_like_the_two_value_rule():
+    from agents.odor_follow_agent import InformedFollowAgent, OdorFollowAgent
+
+    two, channels = FruitEnv(FruitEnvConfig()), FruitEnv(FruitEnvConfig(receptor_channels=21))
+    plain, informed = OdorFollowAgent(), InformedFollowAgent.for_env(channels)
+    obs2, _ = two.reset(seed=11)
+    obs21, _ = channels.reset(seed=11)
+    for _ in range(100):
+        action = plain.act(obs2)
+        assert informed.act(obs21) == action  # demixing one source recovers the 2-value reading
+        obs2, _, done, truncated, _ = two.step(action)
+        obs21, *_ = channels.step(action)
+        if done or truncated:
+            break
+
+
+def test_informed_rule_avoids_the_poison_the_follower_eats():
+    from agents.odor_follow_agent import OdorFollowAgent
+    from experiments.evaluate_baselines import evaluate_rule
+
+    environment = asdict(FruitEnvConfig(**{**POISON, "odor_similarity": 0.95}))
+    follower = evaluate_rule(environment, 3, 30, OdorFollowAgent().deadband)
+    informed = evaluate_rule(environment, 3, 30, OdorFollowAgent().deadband, informed=True)
+    assert informed["success_rate"] > follower["success_rate"]
+    assert informed["poison_rate"] < follower["poison_rate"]
+
+
+def test_informed_rule_needs_receptor_channels():
+    from agents.odor_follow_agent import InformedFollowAgent
+
+    with pytest.raises(ValueError):
+        InformedFollowAgent.for_env(FruitEnv(FruitEnvConfig()))
+
+
+def test_odor_pair_follows_the_training_seed_only_with_channels():
+    from rl.ppo_training import tie_odor_pair
+
+    assert tie_odor_pair(FruitEnvConfig(), 7) == FruitEnvConfig()   # no channels: arena unchanged
+    tied = tie_odor_pair(FruitEnvConfig(**POISON), 7)
+    assert tied.odor_profile_seed == 7
+    a, b = FruitEnv(tie_odor_pair(FruitEnvConfig(**POISON), 1)), FruitEnv(tie_odor_pair(FruitEnvConfig(**POISON), 2))
+    assert not np.allclose(a.fruit_profile, b.fruit_profile)
+    assert cosine(a.fruit_profile, a.poison_profile) == pytest.approx(0.8, abs=1e-6)
+    assert cosine(b.fruit_profile, b.poison_profile) == pytest.approx(0.8, abs=1e-6)
+
+
+def test_dashboard_training_ties_the_odor_pair(tmp_path, monkeypatch):
+    import training_api
+    from dashboard_api import app
+    from fastapi.testclient import TestClient
+    from rl import experiment_store as store
+    from rl.experiment_store import read_json
+
+    class FakeProcess:
+        pid = 1
+        def __init__(self, *a, **k): pass
+        def poll(self): return None
+
+    monkeypatch.setattr(store, "RUNS", tmp_path)
+    monkeypatch.setattr(training_api, "workers", {})
+    monkeypatch.setattr(training_api.subprocess, "Popen", FakeProcess)
+    environment = {"receptor_channels": 21, "poison_enabled": True, "odor_similarity": 0.8}
+    response = TestClient(app).post("/api/training/runs", json={
+        "environment": environment, "seeds": [4, 5], "total_timesteps": 2048, "evaluation_episodes": 1})
+    assert response.status_code == 201, response.text
+    seeds = sorted(read_json(path)["environment"]["odor_profile_seed"] for path in tmp_path.glob("*/config.json"))
+    assert seeds == [4, 5]
