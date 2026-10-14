@@ -19,6 +19,7 @@ export function ArenaView({
   const fruit = snapshot ? worldToView(snapshot.fruit.x, snapshot.fruit.y) : { x: 760, y: 180 };
   const radiusScale = Math.min(924 / arena.width, 640 / arena.height);
   const fruitRadius = Math.max(8, (snapshot?.fruit.radius ?? config.fruit_radius) * radiusScale);
+  const poison = snapshot?.poison ? worldToView(snapshot.poison.x, snapshot.poison.y) : null;
   const heatRadius = Math.min(430, Math.max(80, 260 / Math.max(0.2, config.odor_decay)));
   const sensorLeft = snapshot?.sensors
     ? worldToView(snapshot.sensors.left_position[0], snapshot.sensors.left_position[1])
@@ -50,11 +51,16 @@ export function ArenaView({
             <feGaussianBlur stdDeviation="8" result="blur" />
             <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
+          <radialGradient id="poisonBloom">
+            <stop offset="0%" stopColor="#b48cff" stopOpacity="0.36" />
+            <stop offset="100%" stopColor="#b48cff" stopOpacity="0" />
+          </radialGradient>
           <clipPath id="arenaClip"><rect x="38" y="40" width="924" height="640" rx="18" /></clipPath>
         </defs>
         <rect x="38" y="40" width="924" height="640" rx="18" className="arena-floor" />
         <g clipPath="url(#arenaClip)">
           {config.odor_enabled && <circle cx={fruit.x} cy={fruit.y} r={heatRadius} fill="url(#odorBloom)" />}
+          {config.odor_enabled && poison && <circle cx={poison.x} cy={poison.y} r={heatRadius} fill="url(#poisonBloom)" />}
           {Array.from({ length: 11 }, (_, index) => (
             <line key={`v${index}`} x1={38 + index * 92.4} y1="40" x2={38 + index * 92.4} y2="680" className="grid-line" />
           ))}
@@ -66,6 +72,13 @@ export function ArenaView({
           <circle cx={fruit.x} cy={fruit.y} r={fruitRadius} fill="url(#targetCore)" className="target-core" />
           <line x1={fruit.x - 10} y1={fruit.y} x2={fruit.x + 10} y2={fruit.y} className="target-cross" />
           <line x1={fruit.x} y1={fruit.y - 10} x2={fruit.x} y2={fruit.y + 10} className="target-cross" />
+          {poison && (
+            <g className="poison-glyph" aria-label="Poison source">
+              <circle cx={poison.x} cy={poison.y} r={fruitRadius} />
+              <line x1={poison.x - 8} y1={poison.y - 8} x2={poison.x + 8} y2={poison.y + 8} />
+              <line x1={poison.x - 8} y1={poison.y + 8} x2={poison.x + 8} y2={poison.y - 8} />
+            </g>
+          )}
           {sensorLeft && sensorRight && (
             <g className="sensors">
               <line x1={agent.x} y1={agent.y} x2={sensorLeft.x} y2={sensorLeft.y} />

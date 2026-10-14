@@ -38,6 +38,10 @@ class EnvironmentConfigPayload(BaseModel):
     odor_sensor_offset: float = Field(0.15, ge=0.0, le=5.0)
     target_reward: float = Field(1.0, ge=-100.0, le=100.0)
     step_penalty: float = Field(-0.01, ge=-10.0, le=10.0)
+    receptor_channels: int = Field(0, ge=0, le=64)
+    poison_enabled: bool = False
+    poison_reward: float = Field(-5.0, ge=-1000.0, le=0.0)
+    odor_similarity: float = Field(0.0, ge=0.0, le=1.0)
     seed: int | None = Field(42, ge=0, le=2_147_483_647)
 
     @classmethod
@@ -45,7 +49,7 @@ class EnvironmentConfigPayload(BaseModel):
         """Browser-shaped settings from a saved ``FruitEnvConfig`` dictionary."""
         payload = {name: values[name] for name in cls.model_fields if name in values}
         payload["turn_angle_degrees"] = round(math.degrees(values["turn_angle"]), 6)
-        return payload
+        return cls(**payload).model_dump()   # runs saved before newer settings get their defaults
 
     def to_environment_config(self) -> FruitEnvConfig:
         return FruitEnvConfig(
@@ -62,6 +66,10 @@ class EnvironmentConfigPayload(BaseModel):
             odor_sensor_offset=self.odor_sensor_offset,
             target_reward=self.target_reward,
             step_penalty=self.step_penalty,
+            receptor_channels=self.receptor_channels,
+            poison_enabled=self.poison_enabled,
+            poison_reward=self.poison_reward,
+            odor_similarity=self.odor_similarity,
             seed=self.seed,
         )
 
@@ -93,6 +101,8 @@ class DashboardSession:
     terminated: bool = False
     truncated: bool = False
     last_reward: float = 0.0
+    target_reached: bool = False
+    poisoned: bool = False
     controller: dict = field(default_factory=lambda: dict(RANDOM_CONTROLLER))
 
 
@@ -209,7 +219,8 @@ def step_session(session_id: str, payload: StepPayload) -> dict[str, object]:
         action = payload.action
         if action is None:
             action = session.agent.act(session.observation)  # type: ignore[arg-type]
-        next_observation, reward, terminated, truncated, _ = session.env.step(action)
+        next_observation, reward, terminated, truncated, info = session.env.step(action)
+        session.target_reached, session.poisoned = bool(info["target_reached"]), bool(info["poisoned"])
         session.agent.observe(
             session.observation,  # type: ignore[arg-type]
             action,
@@ -239,6 +250,7 @@ def reset_session(session_id: str, payload: ResetPayload) -> dict[str, object]:
         session.last_reward = 0.0
         session.terminated = False
         session.truncated = False
+        session.target_reached = session.poisoned = False
         return _snapshot(session_id, session)
 
 
@@ -272,7 +284,10 @@ def _snapshot(session_id: str, session: DashboardSession) -> dict[str, object]:
         "terminated": session.terminated,
         "truncated": session.truncated,
         "done": session.terminated or session.truncated,
-        "target_reached": session.terminated,
+        "target_reached": session.target_reached,
+        "poisoned": session.poisoned,
+        "poison": {"x": state["poison_position"][0], "y": state["poison_position"][1],
+                   "radius": config.fruit_radius} if state["poison_position"] is not None else None,
         "agent": {
             "x": state["agent_position"][0],  # type: ignore[index]
             "y": state["agent_position"][1],  # type: ignore[index]

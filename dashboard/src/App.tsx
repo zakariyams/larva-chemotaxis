@@ -186,7 +186,7 @@ function App() {
 
   const hasDraftChanges = JSON.stringify(draft) !== JSON.stringify(activeConfig);
   const arenaMismatch = trained && loadedRun?.environment && !sameArena(loadedRun.environment, activeConfig);
-  const status = snapshot?.done ? (snapshot.target_reached ? "Fruit found" : "Out of steps") : running ? "Running" : "Paused";
+  const status = snapshot?.done ? (snapshot.target_reached ? "Fruit found" : snapshot.poisoned ? "Poisoned" : "Out of steps") : running ? "Running" : "Paused";
   const agentName = trained ? `${controller!.label} · seed ${loadedRun?.training_seed ?? "?"} · ${loadedRun ? sensoryLabel(loadedRun) : ""}` : "Random agent";
 
   return (
@@ -212,7 +212,7 @@ function App() {
               <strong>{agentName}</strong>
               {loadedRun?.grade && <span className={`grade-chip ${loadedRun.grade.level}`} title={GRADE_HELP}>{loadedRun.grade.label}</span>}
             </div>
-            <span className={`episode-state ${snapshot?.done ? (snapshot.target_reached ? "found" : "complete") : ""}`}><span className="pulse-dot" />{status}</span>
+            <span className={`episode-state ${snapshot?.done ? (snapshot.target_reached ? "found" : snapshot.poisoned ? "poisoned" : "complete") : ""}`}><span className="pulse-dot" />{status}</span>
           </div>
           {error && <div className="error-banner stage-banner">{error}</div>}
           {arenaMismatch && <div className="notice-banner">This arena differs from the run's training settings, so this tests generalization.</div>}

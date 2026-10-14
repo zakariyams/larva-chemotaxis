@@ -14,6 +14,10 @@ export interface EnvironmentConfig {
   odor_sensor_offset: number;
   target_reward: number;
   step_penalty: number;
+  receptor_channels: number;
+  poison_enabled: boolean;
+  poison_reward: number;
+  odor_similarity: number;
   seed: number | null;
 }
 
@@ -35,9 +39,11 @@ export interface EnvironmentSnapshot {
   truncated: boolean;
   done: boolean;
   target_reached: boolean;
+  poisoned?: boolean;
   last_action?: number;
   agent: { x: number; y: number; heading: number };
   fruit: { x: number; y: number; radius: number };
+  poison?: { x: number; y: number; radius: number } | null;
   distance_to_target: number;
   sensors: SensorSnapshot | null;
   arena: { width: number; height: number };

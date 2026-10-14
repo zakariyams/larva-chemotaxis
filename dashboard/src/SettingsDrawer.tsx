@@ -48,6 +48,21 @@ export function SettingsDrawer({ open, draft, hasChanges, loading, onChange, onL
           <SliderField label="Measurement noise" value={draft.odor_noise_std} min={0} max={0.3} step={0.005} unit="σ" onChange={(v) => onChange("odor_noise_std", v)} />
           <SliderField label="Sensor offset" value={draft.odor_sensor_offset} min={0} max={1} step={0.025} unit="u" onChange={(v) => onChange("odor_sensor_offset", v)} />
         </section>
+        <section className="drawer-section">
+          <h3>Odor identity</h3>
+          <Toggle checked={draft.receptor_channels > 0} label="Receptor channels"
+            detail="21 larval receptor types per side instead of one odor value"
+            onChange={(v) => { onChange("receptor_channels", v ? 21 : 0); if (!v) onChange("poison_enabled", false); }} />
+          <Toggle checked={draft.poison_enabled} label="Poison source"
+            detail={draft.receptor_channels > 0 ? "Second, terminal source the agent must avoid" : "Needs receptor channels to be told apart"}
+            onChange={(v) => { if (draft.receptor_channels > 0) onChange("poison_enabled", v); }} />
+          {draft.poison_enabled && <>
+            <SliderField label="Odor similarity" value={draft.odor_similarity} min={0} max={1} step={0.05} onChange={(v) => onChange("odor_similarity", v)} />
+            <SliderField label="Poison reward" value={draft.poison_reward} min={-20} max={-0.5} step={0.5} onChange={(v) => onChange("poison_reward", v)} />
+            {draft.poison_reward >= draft.max_steps * draft.step_penalty &&
+              <p className="notice-banner">Poison must cost more than a timeout ({(draft.max_steps * draft.step_penalty).toFixed(2)}), or it becomes an exit.</p>}
+          </>}
+        </section>
         <details className="drawer-section">
           <summary>Rewards, observation and seed</summary>
           <div className="select-row">

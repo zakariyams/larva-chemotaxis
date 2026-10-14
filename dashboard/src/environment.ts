@@ -14,6 +14,10 @@ export const DEFAULT_CONFIG: EnvironmentConfig = {
   odor_sensor_offset: 0.15,
   target_reward: 1,
   step_penalty: -0.01,
+  receptor_channels: 0,
+  poison_enabled: false,
+  poison_reward: -5,
+  odor_similarity: 0,
   seed: 42,
 };
 
