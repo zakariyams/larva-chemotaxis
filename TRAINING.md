@@ -182,6 +182,19 @@ it is scored after the fact on each saved run's exact arena and evaluation seeds
 On the default noise-free arena the rule reaches the fruit in every episode, in
 about 25 steps. A learned policy is only interesting where it beats this rule.
 
+`experiments.results` turns completed runs into the report's tables and figures.
+It pools seeds per condition (agent, odor input, `--set` overrides), adds the
+random agent and both rules on the same held-out episodes, computes learning
+speed (training steps until the rolling success of the last 50 episodes reaches
+80%) and exact permutation tests between conditions, and refuses to mix arenas:
+
+```powershell
+.venv\Scripts\python.exe -m experiments.results final_r2 ablation_no_norm ablation_raw_odor
+```
+
+Output: `data/results/<labels>/` with `summary.md`, `summary.json`,
+`learning_curves.png` and `heldout.png`.
+
 Training metrics describe at most the most recent 100 completed training episodes.
 The reward sparkline is auto-scaled and is not a held-out learning curve. Full
 training episodes are retained in CSV even though the UI shows only the latest 100.
