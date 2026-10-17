@@ -17,6 +17,7 @@ from typing import Literal
 
 from rl import experiment_store as store
 from rl.grading import grade_runs
+from rl.experiment_store import process_alive
 from rl.ppo_training import CONNECTOME_AGENTS, TrainingConfig, architecture_label, initial_status, tie_odor_pair
 
 MAX_BATCH_RUNS = 20
@@ -24,38 +25,6 @@ MAX_BATCH_RUNS = 20
 router = APIRouter(prefix="/api/training")
 lock = RLock()
 workers: dict[str, subprocess.Popen] = {}
-
-
-def process_alive(pid: int | None) -> bool:
-    """Read process liveness; access denied means unknown, never proof of death."""
-    if pid is None:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-        from ctypes import wintypes
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel.OpenProcess.restype = wintypes.HANDLE
-        kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-        kernel.GetExitCodeProcess.restype = wintypes.BOOL
-        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        kernel.CloseHandle.restype = wintypes.BOOL
-        handle = kernel.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
-        if not handle:
-            return ctypes.get_last_error() != 87  # invalid PID; denied is inconclusive
-        try:
-            code = wintypes.DWORD()
-            return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259
-        finally:
-            kernel.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)  # POSIX liveness check only; never used on Windows.
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
 
 
 def run_metadata(directory):

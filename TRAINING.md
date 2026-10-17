@@ -195,6 +195,36 @@ speed (training steps until the rolling success of the last 50 episodes reaches
 Output: `data/results/<labels>/` with `summary.md`, `summary.json`,
 `learning_curves.png` and `heldout.png`.
 
+## Hyperparameter tuning
+
+Random search (Bergstra & Bengio 2012). The searches are declared in
+`rl/tuning.py`: agents, search space, sampler seed, validation seeds and budgets.
+Trial 0 is the default configuration; trials 1..N are drawn from the sampler
+seed, so the trials are reproducible from the code (`plan` prints them). Every
+trial trains on validation seeds 0-2, never the test seeds 100-104. The score is
+the held-out sampled fruit rate averaged over seeds; the two connectome agents
+are tuned jointly (one configuration for both, scored by their average) so
+wiring stays the only difference between them. The best score wins and ties go
+to the default. A winner other than the default is retrained on the test seeds
+with the final budget.
+
+| Search | Agents | Space | Trials | Seeds, steps |
+|---|---|---|---|---|
+| `ppo_mlp` | PPO · MLP | learning rate log-uniform 3e-5..3e-3, entropy log-uniform 1e-4..0.1, rollout 256..4096 | 12 + default | 0-2, 300k |
+| `dqn_mlp` | DQN · MLP | learning rate log-uniform 3e-5..3e-3, target update 250..5000, exploration fraction 0.05..0.5, final epsilon 0.01..0.1 | 8 + default | 0-2, 300k |
+| `connectome` | Bio + Random, jointly | as `ppo_mlp` | 4 + default | 0-1, 1M |
+
+```powershell
+.venv\Scripts\python.exe -m experiments.tune plan ppo_mlp
+.venv\Scripts\python.exe -m experiments.tune run ppo_mlp --workers 4
+.venv\Scripts\python.exe -m experiments.tune select ppo_mlp
+.venv\Scripts\python.exe -m experiments.tune confirm ppo_mlp --workers 4
+```
+
+`run` and `confirm` reuse any existing run with the same configuration (also one
+started by hand), so an interrupted search is simply started again. Rankings are
+written to `data/results/tune_<search>/ranking.md`.
+
 Training metrics describe at most the most recent 100 completed training episodes.
 The reward sparkline is auto-scaled and is not a held-out learning curve. Full
 training episodes are retained in CSV even though the UI shows only the latest 100.

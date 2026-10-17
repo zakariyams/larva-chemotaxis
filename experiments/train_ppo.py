@@ -26,6 +26,32 @@ def run_batch(directories, resume: bool = False) -> bool:
         ok = ok and state["status"] != "failed"
     return ok
 
+
+def plan_run(agent: str, seed: int, steps: int, *, evaluation_episodes: int = 100, sensory_transform: str = "log",
+             overrides: dict | None = None, environment: dict | None = None) -> tuple[TrainingConfig, FruitEnvConfig]:
+    """The exact training and arena configuration of one run, as the CLI builds it."""
+    overrides, environment = dict(overrides or {}), dict(environment or {})
+    settings = TrainingConfig(total_timesteps=steps, seed=seed, evaluation_episodes=evaluation_episodes,
+                              sensory_transform=sensory_transform, agent=agent, **overrides)
+    arena = FruitEnvConfig(seed=seed, **environment)
+    if "odor_profile_seed" not in environment:
+        arena = tie_odor_pair(arena, seed)
+    return settings, arena
+
+
+def create_run(settings: TrainingConfig, arena: FruitEnvConfig, *, experiment: str, overrides: dict | None = None,
+               extra: dict | None = None) -> Path:
+    """Write a queued run directory (config.json, status.json); train it with run_batch."""
+    run_id = uuid4().hex
+    directory = RUNS / run_id
+    directory.mkdir(parents=True)
+    write_json(directory / "config.json", {"experiment": experiment, "agent": settings.agent,
+               "environment": asdict(arena), "training": asdict(settings),
+               "architecture": architecture_label(settings), "device": "cpu",
+               "overrides": dict(overrides or {}), **(extra or {})})
+    write_json(directory / "status.json", initial_status(run_id, settings))
+    return directory
+
 def override_parser(config_class, reserved: tuple[str, ...], hint: str):
     """Parse ``name=value`` for a field of ``config_class``, converted to that field's type."""
     fields = {field.name: field for field in dataclass_fields(config_class)}
@@ -82,21 +108,11 @@ if __name__ == "__main__":
             parser.error(f"--env: {exc}")
         directories = []
         for seed in args.seed:
-            settings = TrainingConfig(total_timesteps=args.steps, seed=seed,
-                                      evaluation_episodes=args.evaluation_episodes,
-                                      sensory_transform=args.sensory_transform, agent=args.agent,
-                                      **dict(args.set))
-            environment = FruitEnvConfig(seed=seed, **dict(args.env))
-            if "odor_profile_seed" not in dict(args.env):
-                environment = tie_odor_pair(environment, seed)
-            run_id = uuid4().hex
-            directory = RUNS / run_id
-            directory.mkdir(parents=True)
-            write_json(directory / "config.json", {"experiment": args.experiment, "agent": args.agent,
-                       "environment": asdict(environment), "training": asdict(settings),
-                       "architecture": architecture_label(settings), "device": "cpu",
-                       "overrides": dict(args.set)})
-            write_json(directory / "status.json", initial_status(run_id, settings))
+            settings, environment = plan_run(args.agent, seed, args.steps,
+                                             evaluation_episodes=args.evaluation_episodes,
+                                             sensory_transform=args.sensory_transform,
+                                             overrides=dict(args.set), environment=dict(args.env))
+            directory = create_run(settings, environment, experiment=args.experiment, overrides=dict(args.set))
             print(f"Run artifacts: {directory}", flush=True)
             directories.append(directory)
     if not run_batch(directories, resume=args.resume):
