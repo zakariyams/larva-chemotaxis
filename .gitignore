@@ -18,5 +18,7 @@ dashboard/dist/
 *.feather
 data/raw/
 data/runs/
+data/archive/
+data/snapshots/
 data/runtime/
 data/odor_identity/
