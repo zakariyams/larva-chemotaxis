@@ -76,7 +76,7 @@ parse_override = override_parser(
     TrainingConfig, ("seed", "total_timesteps", "evaluation_episodes", "sensory_transform", "agent"),
     "other than seed, steps, episodes, odor input or agent (they have their own options)")
 parse_environment = override_parser(
-    FruitEnvConfig, ("seed", "render_mode", "render_size", "render_fps"), "other than seed or rendering")
+    FruitEnvConfig, ("seed",), "other than seed")
 
 
 if __name__ == "__main__":

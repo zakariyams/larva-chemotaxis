@@ -23,6 +23,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from config import env_config_from_dict
 from experiments.train_ppo import create_run, plan_run
 from rl.experiment_store import ACTIVE, ROOT, RUNS, process_alive, read_json, write_json
 from rl.tuning import SEARCHES, TEST_SEEDS, Search, rank, sample_trials
@@ -39,8 +40,10 @@ def existing_runs() -> list[dict]:
             manifest, state = read_json(path), read_json(path.parent / "status.json")
         except (OSError, ValueError):
             continue
+        environment = manifest.get("environment")
         runs.append({"directory": path.parent, "training": manifest.get("training"),
-                     "environment": manifest.get("environment"),
+                     # Compared with planned arenas, so drop fields the config no longer has.
+                     "environment": asdict(env_config_from_dict(environment)) if environment else None,
                      "status": "interrupted" if abandoned(path.parent, state) else state["status"],
                      "evaluation": state.get("evaluation")})
     return runs

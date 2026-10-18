@@ -117,16 +117,3 @@ def test_max_steps_truncates_episode() -> None:
     assert terminated is False
     assert truncated is True
     assert info["steps"] == 1
-
-
-def test_rgb_array_rendering() -> None:
-    pytest.importorskip("pygame")
-    config = FruitEnvConfig(render_mode="rgb_array", render_size=128)
-    env = FruitEnv(config)
-    env.reset(seed=5)
-    frame = env.render()
-
-    assert frame is not None
-    assert frame.shape == (128, 128, 3)
-    assert frame.dtype == np.uint8
-    env.close()

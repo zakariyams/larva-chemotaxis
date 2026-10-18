@@ -205,26 +205,3 @@ def test_odor_pair_follows_the_training_seed_only_with_channels():
     assert not np.allclose(a.fruit_profile, b.fruit_profile)
     assert cosine(a.fruit_profile, a.poison_profile) == pytest.approx(0.8, abs=1e-6)
     assert cosine(b.fruit_profile, b.poison_profile) == pytest.approx(0.8, abs=1e-6)
-
-
-def test_dashboard_training_ties_the_odor_pair(tmp_path, monkeypatch):
-    import training_api
-    from dashboard_api import app
-    from fastapi.testclient import TestClient
-    from rl import experiment_store as store
-    from rl.experiment_store import read_json
-
-    class FakeProcess:
-        pid = 1
-        def __init__(self, *a, **k): pass
-        def poll(self): return None
-
-    monkeypatch.setattr(store, "RUNS", tmp_path)
-    monkeypatch.setattr(training_api, "workers", {})
-    monkeypatch.setattr(training_api.subprocess, "Popen", FakeProcess)
-    environment = {"receptor_channels": 21, "poison_enabled": True, "odor_similarity": 0.8}
-    response = TestClient(app).post("/api/training/runs", json={
-        "environment": environment, "seeds": [4, 5], "total_timesteps": 2048, "evaluation_episodes": 1})
-    assert response.status_code == 201, response.text
-    seeds = sorted(read_json(path)["environment"]["odor_profile_seed"] for path in tmp_path.glob("*/config.json"))
-    assert seeds == [4, 5]

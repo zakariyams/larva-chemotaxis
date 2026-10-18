@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 
-from connectome.berck2016 import CITATION, base_name, load_circuit, merge_compartments, neuron_class, read_lobe, side_of, transmitter
+from connectome.berck2016 import CITATION, load_circuit, merge_compartments, neuron_class, read_lobe, side_of, transmitter
 
 # Per antennal lobe, from the paper's Results (neurons whose home side is that lobe).
 EXPECTED_PER_SIDE = {"ORN": 21, "uPN": 22, "LN": 14, "mPN": 14, "SEZ": 6, "descending": 1}

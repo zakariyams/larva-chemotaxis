@@ -69,7 +69,7 @@ def orns_by_receptor(names, classes, side: str) -> np.ndarray:
 
 
 def bio_graph(data_dir=None) -> GraphSpec:
-    from connectome.berck2016 import DATA_DIR, load_circuit, side_of, sign
+    from connectome.berck2016 import DATA_DIR, load_circuit, sign
 
     circuit = load_circuit(data_dir=data_dir or DATA_DIR)
     keep = [i for i, c in enumerate(circuit.classes) if c in CORE_CLASSES]

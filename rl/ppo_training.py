@@ -17,7 +17,7 @@ import traceback
 
 import numpy as np
 
-from config import FruitEnvConfig
+from config import FruitEnvConfig, env_config_from_dict
 from rl import dqn
 from rl.dqn import DQN_AGENTS
 from rl.experiment_store import read_json, replace_file, write_json
@@ -231,7 +231,7 @@ def train_run(directory: Path, resume: bool = False) -> None:
         torch.set_num_threads(1)
         manifest = read_json(directory / "config.json")
         settings = TrainingConfig(**manifest["training"])
-        env_config = FruitEnvConfig(**manifest["environment"])
+        env_config = env_config_from_dict(manifest["environment"])
         if env_config.observation_mode != "odor":
             raise ValueError("The baseline requires odor observations; position debug is excluded.")
         write_json(directory / "versions.json", {
@@ -252,12 +252,12 @@ def train_run(directory: Path, resume: bool = False) -> None:
                 dqn.load_replay_buffer(model, directory)
             start_step = int(model.num_timesteps)
             env_seed = int(np.random.SeedSequence([settings.seed, start_step]).generate_state(1)[0] % 2**31)
-            env = Monitor(FruitEnv(replace(env_config, seed=env_seed, render_mode=None)),
+            env = Monitor(FruitEnv(replace(env_config, seed=env_seed)),
                           info_keywords=("target_reached", "poisoned"))
             model.set_env(env)
             episode_rows = load_episode_rows(directory, start_step)
         else:
-            env = Monitor(FruitEnv(replace(env_config, seed=settings.seed, render_mode=None)),
+            env = Monitor(FruitEnv(replace(env_config, seed=settings.seed)),
                           info_keywords=("target_reached", "poisoned"))
             model = build_model(env, settings)
             start_step = 0
@@ -314,7 +314,7 @@ def train_run(directory: Path, resume: bool = False) -> None:
 
         publish(status="evaluating", evaluation_done=0)
         results = []
-        evaluation_env = FruitEnv(replace(env_config, render_mode=None))
+        evaluation_env = FruitEnv(env_config)
         try:
             for index in range(settings.evaluation_episodes):
                 if (directory / "STOP").exists():

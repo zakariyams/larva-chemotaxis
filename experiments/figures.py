@@ -94,12 +94,12 @@ def trajectory_players(experiment: str, seed: int):
 def trajectories(experiment: str, seed: int, count: int) -> None:
     import matplotlib.pyplot as plt
     from matplotlib.patches import Circle
-    from config import FruitEnvConfig
+    from config import env_config_from_dict
     from environment import FruitEnv
     from rl.ppo_training import evaluation_seed
 
     environment, players = trajectory_players(experiment, seed)
-    env = FruitEnv(FruitEnvConfig(**{**environment, "render_mode": None}))
+    env = FruitEnv(env_config_from_dict(environment))
     episodes = read_json(next(p[4] for p in players if p[4])["directory"] / "evaluation.json")["summary"]["random"]["episodes"]
 
     chosen = range(min(count, episodes))   # the first test episodes: no selection by outcome

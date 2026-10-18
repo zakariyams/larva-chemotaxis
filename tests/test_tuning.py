@@ -35,7 +35,6 @@ def test_ranking_is_joint_and_the_default_wins_ties():
 def test_existing_runs_are_reused_and_selection_reads_them(tmp_path, monkeypatch):
     import experiments.train_ppo as train_ppo
     import experiments.tune as tune
-    from rl.tuning import Search
 
     monkeypatch.setattr(train_ppo, "RUNS", tmp_path)
     monkeypatch.setattr(tune, "RUNS", tmp_path)

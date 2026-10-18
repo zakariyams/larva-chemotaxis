@@ -17,7 +17,7 @@ from collections import defaultdict
 import numpy as np
 
 from agents.odor_follow_agent import InformedFollowAgent, OdorFollowAgent
-from config import FruitEnvConfig
+from config import env_config_from_dict
 from environment import FruitEnv
 from experiments.runs import load_runs
 from rl.experiment_store import ROOT, read_json, write_json
@@ -30,7 +30,7 @@ POLICIES = (("ppo", "greedy"), ("ppo_stochastic", "sampled"), ("random", "random
 def evaluate_rule(environment: dict, training_seed: int, episodes: int, deadband: float,
                   informed: bool = False) -> dict:
     """Same summary fields as a run's evaluation.json entries."""
-    env = FruitEnv(FruitEnvConfig(**{**environment, "render_mode": None}))
+    env = FruitEnv(env_config_from_dict(environment))
     agent = InformedFollowAgent.for_env(env, deadband) if informed else OdorFollowAgent(deadband)
     rows = []
     try:

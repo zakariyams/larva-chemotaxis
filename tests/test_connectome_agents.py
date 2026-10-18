@@ -116,27 +116,3 @@ def test_connectome_agent_trains_saves_and_replays(tmp_path, agent):
     observation, _ = FruitEnv().reset(seed=1)
     assert loaded.act(observation) in (0, 1, 2)
     assert set(read_json(tmp_path / "evaluation.json")["summary"]) == {"ppo", "ppo_stochastic", "random"}
-
-
-def test_api_records_agent_and_catalog_is_ready(tmp_path, monkeypatch):
-    from fastapi.testclient import TestClient
-    from dashboard_api import app
-    from rl import experiment_store as store
-    import training_api
-
-    class FakeProcess:
-        pid = 777
-        def __init__(self, *a, **k): pass
-        def poll(self): return None
-
-    monkeypatch.setattr(store, "RUNS", tmp_path)
-    monkeypatch.setattr(training_api, "workers", {})
-    monkeypatch.setattr(training_api.subprocess, "Popen", FakeProcess)
-    client = TestClient(app)
-    agents = {a["id"]: a["status"] for a in client.get("/api/agents").json()["agents"]}
-    assert agents["ppo_bio"] == agents["ppo_random_graph"] == "ready"
-    run = client.post("/api/training/runs", json={"environment": {}, "agent": "ppo_random_graph", "seeds": [4]}).json()["runs"][0]
-    manifest = store.read_json(tmp_path / run["id"] / "config.json")
-    assert manifest["agent"] == "ppo_random_graph" and manifest["training"]["agent"] == "ppo_random_graph"
-    assert "graph seed 4" in manifest["architecture"]
-    assert client.post("/api/training/runs", json={"environment": {}, "agent": "ppo_nope"}).status_code == 422

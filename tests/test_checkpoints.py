@@ -3,10 +3,8 @@ import csv
 from dataclasses import asdict
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
 
 from config import FruitEnvConfig
-from rl import experiment_store as store
 from rl import ppo_training
 from rl.experiment_store import read_json, write_json
 from rl.ppo_training import TrainingConfig, initial_status, train_run
@@ -74,47 +72,3 @@ def test_resume_without_checkpoint_fails_clearly(tmp_path):
     train_run(tmp_path, resume=True)
     state = read_json(tmp_path / "status.json")
     assert state["status"] == "failed" and "checkpoint" in state["message"]
-
-
-def test_resume_endpoint(tmp_path, monkeypatch):
-    from dashboard_api import app
-    import training_api
-
-    started = []
-
-    class FakeProcess:
-        pid = 555
-        def __init__(self, args, **kwargs): started.append(args)
-        def poll(self): return None
-
-    monkeypatch.setattr(store, "RUNS", tmp_path)
-    monkeypatch.setattr(training_api, "workers", {})
-    monkeypatch.setattr(training_api, "process_alive", lambda pid: False)
-    monkeypatch.setattr(training_api.subprocess, "Popen", FakeProcess)
-    client = TestClient(app)
-
-    def make(status, checkpoint=True):
-        run_id = uuid4().hex
-        directory = tmp_path / run_id
-        directory.mkdir()
-        prepare(directory)
-        state = read_json(directory / "status.json")
-        state["status"] = status
-        write_json(directory / "status.json", state)
-        if checkpoint:
-            (directory / "model.zip").write_bytes(b"checkpoint")
-        return run_id, directory
-
-    done, _ = make("completed")
-    assert client.post(f"/api/training/runs/{done}/resume").status_code == 409
-    empty, _ = make("stopped", checkpoint=False)
-    assert client.post(f"/api/training/runs/{empty}/resume").status_code == 409
-    stopped, directory = make("stopped")
-    (directory / "STOP").touch()
-    response = client.post(f"/api/training/runs/{stopped}/resume")
-    assert response.status_code == 200, response.text
-    assert not (directory / "STOP").exists()
-    assert read_json(directory / "status.json")["status"] == "queued"
-    assert "--resume" in started[-1] and str(directory) in started[-1]
-    crashed, _ = make("training")          # worker gone, so it reads as interrupted
-    assert client.post(f"/api/training/runs/{crashed}/resume").status_code == 409   # another run is now active

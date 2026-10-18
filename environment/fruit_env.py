@@ -14,7 +14,6 @@ from numpy.typing import NDArray
 from config import FruitEnvConfig
 from environment.odor import OdorField
 from environment.receptors import odor_profiles
-from environment.renderer import FruitRenderer
 
 
 @dataclass(slots=True)
@@ -31,13 +30,9 @@ class EnvironmentState:
 class FruitEnv(gym.Env[NDArray[np.float32], int]):
     """A bounded 2D navigation task with position or bilateral-odor observations."""
 
-    metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
-
     def __init__(self, config: FruitEnvConfig | None = None) -> None:
         super().__init__()
         self.config = config or FruitEnvConfig()
-        self.render_mode = self.config.render_mode
-        self.metadata = {**self.metadata, "render_fps": self.config.render_fps}
         self.action_space = spaces.Discrete(3)
         if self.config.observation_mode == "position":
             self.observation_space = spaces.Box(0.0, 1.0, shape=(5,), dtype=np.float32)
@@ -57,7 +52,6 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
                 self.config.receptor_channels, self.config.odor_similarity, self.config.odor_profile_seed
             )
         self._state: EnvironmentState | None = None
-        self._renderer: FruitRenderer | None = None
         self._has_reset = False
 
     def reset(
@@ -91,8 +85,6 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
 
         observation = self._get_observation()
         info = self._get_info(target_reached=False)
-        if self.render_mode == "human":
-            self.render()
         return observation, info
 
     def step(
@@ -131,43 +123,10 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             reward = self.config.step_penalty
         observation = self._get_observation()
         info = self._get_info(target_reached=reached, poisoned=poisoned)
-        if self.render_mode == "human":
-            self.render()
         return observation, float(reward), terminated, truncated, info
 
-    def render(self) -> NDArray[np.uint8] | None:
-        """Render the current state according to ``config.render_mode``."""
-        if self.render_mode is None:
-            return None
-        if self._state is None:
-            raise RuntimeError("Call reset() before render().")
-        if self._renderer is None:
-            self._renderer = FruitRenderer(
-                self.config.arena_width,
-                self.config.arena_height,
-                self.config.render_size,
-                self.config.render_fps,
-            )
-        return self._renderer.render(
-            self._state.agent_position,
-            self._state.heading,
-            self._state.fruit_position,
-            self.config.fruit_radius,
-            self.render_mode,
-            steps=self._state.steps,
-            max_steps=self.config.max_steps,
-            odor_field=self._odor_field if self.config.odor_enabled else None,
-            poison_position=self._state.poison_position,
-        )
-
-    def close(self) -> None:
-        """Release resources held by the renderer."""
-        if self._renderer is not None:
-            self._renderer.close()
-            self._renderer = None
-
     def debug_state(self) -> dict[str, Any]:
-        """Return human-facing state for renderers and experiment dashboards.
+        """Return the full world state, for analysis and trajectory figures.
 
         This method intentionally exposes privileged world information and must
         never be used as an agent observation. It performs no random sampling,

@@ -7,7 +7,6 @@ from typing import Literal
 
 
 ObservationMode = Literal["position", "odor"]
-RenderMode = Literal["human", "rgb_array"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,9 +43,6 @@ class FruitEnvConfig:
     odor_profile_seed: int = 0
     # Minimum centre-to-centre distance between fruit and poison at reset.
     source_separation: float = 3.0
-    render_mode: RenderMode | None = None
-    render_size: int = 760
-    render_fps: int = 30
     seed: int | None = None
 
     def __post_init__(self) -> None:
@@ -84,7 +80,12 @@ class FruitEnvConfig:
                 raise ValueError("source_separation is too large for this arena.")
         if not 0.0 <= self.odor_similarity <= 1.0:
             raise ValueError("odor_similarity must be in [0, 1].")
-        if self.render_mode not in (None, "human", "rgb_array"):
-            raise ValueError("render_mode must be None, 'human', or 'rgb_array'.")
-        if self.render_size <= 0 or self.render_fps <= 0:
-            raise ValueError("Rendering size and FPS must be positive.")
+
+
+# Rendering settings that runs made before the renderer was removed still store in config.json.
+REMOVED_FIELDS = ("render_mode", "render_size", "render_fps")
+
+
+def env_config_from_dict(values: dict) -> FruitEnvConfig:
+    """The arena of a saved run (its config.json ``environment``), ignoring removed fields."""
+    return FruitEnvConfig(**{key: value for key, value in values.items() if key not in REMOVED_FIELDS})
