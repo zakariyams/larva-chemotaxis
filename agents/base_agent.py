@@ -1,14 +1,14 @@
 """The interface every agent implements, so all of them are evaluated by the same loop."""
+
 from __future__ import annotations
-
 from abc import ABC, abstractmethod
-
 import numpy as np
 from numpy.typing import NDArray
 
+# Structure for the observation
 Observation = NDArray[np.float32]
 
-
+# Base class for agents with 2 arbitrary methods, reset and act.
 class BaseAgent(ABC):
     """An agent that picks an action from the current observation only (no learning here)."""
 

@@ -1,18 +1,16 @@
-"""A trained PPO or DQN model used as an agent (inference only; training is in rl/training.py)."""
+"""This module is used for the trained agents that uses either PPO or DQN as learning algorithms."""
 from __future__ import annotations
-
 from pathlib import Path
-
 import numpy as np
-
 from agents.base_agent import BaseAgent, Observation
-
+from rl.models import load_model
+import torch
 
 class TrainedAgent(BaseAgent):
-    """Actions from a Stable-Baselines3 model.
+    """Actions taken from a Stable-Baselines3 model.
 
-    ``deterministic=False`` samples from the policy (DQN: epsilon-greedy with the
-    final exploration rate); ``True`` takes the most likely action (greedy).
+    if the parameter deterministic is set to false samples will be drawn from the policy
+    if it is true it will take a greedy approach by selecting the most likely action. 
     """
 
     def __init__(self, model, deterministic: bool) -> None:
@@ -22,17 +20,15 @@ class TrainedAgent(BaseAgent):
     @classmethod
     def load(cls, path: str | Path, agent: str, deterministic: bool) -> "TrainedAgent":
         """From a run's model.zip; ``agent`` (from its config.json) selects PPO or DQN."""
-        from rl.models import load_model
-        return cls(load_model(path, agent), deterministic)
+        return cls(load_model(path, agent), deterministic) # load the model
 
     def reset(self, seed: int) -> None:
         # Sampled PPO actions draw from torch's global generator; DQN's epsilon-greedy
         # draws from NumPy's global generator and the action space. Seed all three.
-        import torch
         torch.manual_seed(seed + 2)
         np.random.seed(seed + 2)
         self.model.action_space.seed(seed + 2)
 
     def act(self, observation: Observation) -> int:
-        action, _ = self.model.predict(observation, deterministic=self.deterministic)
+        action, _ = self.model.predict(observation, deterministic=self.deterministic) # Get the action from the model
         return int(action)

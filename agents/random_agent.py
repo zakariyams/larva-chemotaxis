@@ -1,13 +1,11 @@
-"""The random agent: the lower-bound baseline (report Table 2)."""
+""" Interface for the random agent"""
 from __future__ import annotations
-
 import numpy as np
-
 from agents.base_agent import BaseAgent, Observation
 
 
 class RandomAgent(BaseAgent):
-    """Uniformly random actions, ignoring the observation."""
+    """Performs random actions, no matter what observation"""
 
     def __init__(self) -> None:
         self._rng = np.random.default_rng()
@@ -17,4 +15,5 @@ class RandomAgent(BaseAgent):
         self._rng = np.random.default_rng(seed + 1)
 
     def act(self, observation: Observation) -> int:
+        # Action picks a random number between 1-3.
         return int(self._rng.integers(3))

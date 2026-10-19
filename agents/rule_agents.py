@@ -1,9 +1,6 @@
-"""The two hand-coded rule agents (report section 4.4): odor rule and informed rule."""
-
+"""This file contains the 2 simple hand-coded rule agents, the odor rule agent and the informed rule agent     """
 from __future__ import annotations
-
 import numpy as np
-
 from agents.base_agent import BaseAgent, Observation
 from environment.fruit_env import FORWARD, TURN_LEFT, TURN_RIGHT
 
@@ -11,7 +8,7 @@ from environment.fruit_env import FORWARD, TURN_LEFT, TURN_RIGHT
 class OdorFollowAgent(BaseAgent):
     """Odor rule: steer toward the stronger side; turn when walking forward lost odor.
 
-    Two classic insect reflexes, no parameters learned:
+    Two classic insect reflexes, no learnable parameters learned:
 
     * Tropotaxis (Braitenberg steering): if the relative left/right difference
       ``(L - R) / (L + R)`` exceeds ``deadband``, turn toward the stronger side,
@@ -41,11 +38,11 @@ class OdorFollowAgent(BaseAgent):
         self._last_total: float | None = None
 
     def act(self, observation: Observation) -> int:
-        left, right = self.side_signals(observation)
+        left, right = self.side_signals(observation)    # Get the observation signal
         total = left + right
         balance = (left - right) / total if total > 0 else 0.0
-        toward_stronger = TURN_LEFT if balance >= 0 else TURN_RIGHT
-        lost_odor = self._last_action == FORWARD and self._last_total is not None and total < self._last_total
+        toward_stronger = TURN_LEFT if balance >= 0 else TURN_RIGHT # Read which signal is strongest and turn toward the strongest one.
+        lost_odor = self._last_action == FORWARD and self._last_total is not None and total < self._last_total #See if we are heading away from the source.
         if lost_odor or abs(balance) > self.deadband:
             action = toward_stronger
         else:
@@ -54,9 +51,9 @@ class OdorFollowAgent(BaseAgent):
         return action
 
     def side_signals(self, observation: Observation) -> tuple[float, float]:
-        """One odor value per side: the sum of its receptor channels ([left..., right...])."""
+        """One odor value per side: the sum of its receptor channels."""
         half = len(observation) // 2
-        return float(np.sum(observation[:half])), float(np.sum(observation[half:]))
+        return float(np.sum(observation[:half])), float(np.sum(observation[half:])) # Return the left and the right side of the receptor channels.
 
 
 class InformedFollowAgent(OdorFollowAgent):
