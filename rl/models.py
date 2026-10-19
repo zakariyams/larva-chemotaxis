@@ -1,4 +1,4 @@
-"""Build and load the learned agents' Stable-Baselines3 models (report sections 4.1-4.3).
+"""Build and load the learned agents' Stable-Baselines3 models.
 
     ppo_mlp           PPO, separate 64x64 Tanh actor and critic
     ppo_bio           PPO, connectome actor on the biological graph, 64x64 Tanh critic
@@ -17,7 +17,6 @@ from rl.sensory import log_odor_policy_kwargs
 
 
 def build_model(env, config: TrainingConfig):
-    """A new, untrained model for ``config.agent`` acting in ``env``."""
     if config.agent in DQN_AGENTS:
         return _build_dqn(env, config)
     from stable_baselines3 import PPO
@@ -31,7 +30,7 @@ def build_model(env, config: TrainingConfig):
                          "settle_steps": config.settle_steps, "readout_norm": config.readout_norm}
     else:
         policy = "MlpPolicy"
-        policy_kwargs = {"net_arch": {"pi": [64, 64], "vf": [64, 64]}}   # Tanh is SB3's default for PPO
+        policy_kwargs = {"net_arch": {"pi": [64, 64], "vf": [64, 64]}}   # Tanh is SB3 default for PPO
     policy_kwargs.update(log_odor_policy_kwargs(env))
     return PPO(policy, env, learning_rate=config.learning_rate, n_steps=config.n_steps,
                batch_size=config.batch_size, n_epochs=config.n_epochs, gamma=config.gamma,

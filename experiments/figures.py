@@ -1,20 +1,7 @@
-"""Report figures drawn from saved runs (no training).
+"""Report figures drawn from saved runs (no training), written to data/results/figures/.
 
-    .venv\\Scripts\\python.exe -m experiments.figures trajectories   # example paths on test episodes
-    .venv\\Scripts\\python.exe -m experiments.figures tuning         # random-search score vs learning rate
-
-trajectories: replays held-out test episodes of one test seed for every agent of
-an experiment (default final_r2) and both hand-coded rules. Episodes are played
-by rl/evaluation.run_episode, the function that scored them, so every path is
-exactly a scored episode; the script checks each outcome against the run's
-evaluation.json. No episodes are picked by eye: the figure shows the seed's
-first ``--episodes`` test episodes.
-
-tuning: one panel per random search (rl/tuning.py), held-out fruit rate on the
-validation seeds against the learning rate, one dot per seed, the default and
-the selected trial marked.
-
-Figures go to data/results/figures/.
+    python -m experiments.figures trajectories   # Figure 3: paths on the first test episodes
+    python -m experiments.figures tuning         # Figure 2: random-search score against learning rate
 """
 from __future__ import annotations
 
@@ -30,7 +17,7 @@ OUT = RESULTS / "figures"
 RULE_COLOR = "#8a8984"   # neutral gray for the hand-coded references
 
 
-# ---------------------------------------------------------------- trajectories
+# Trajectories
 
 def trajectory_agents(experiment: str, seed: int):
     """The arena of ``experiment`` at this seed, and (label, color, linestyle, agent, run) per column:
@@ -65,6 +52,8 @@ def trajectories(experiment: str, seed: int, count: int) -> None:
     first_run = next(p[4] for p in players if p[4])
     episodes = read_json(first_run["directory"] / "evaluation.json")["summary"][RANDOM]["episodes"]
 
+    # Every agent plays the seed's first test episodes, unselected, with rl.evaluation.run_episode,
+    # the function that scored them, so each path is exactly an episode in evaluation.json.
     results = []
     for index in range(min(count, episodes)):   # the first test episodes: no selection by outcome
         eval_seed = evaluation_seed(seed, index)
@@ -130,7 +119,7 @@ def trajectories(experiment: str, seed: int, count: int) -> None:
     print(f"Written to {path}")
 
 
-# ---------------------------------------------------------------- tuning
+# Tuning
 
 def tuning() -> None:
     """Report Figure 2: validation fruit rate against learning rate for each random search."""
@@ -139,6 +128,9 @@ def tuning() -> None:
     from rl.config import TrainingConfig
     from rl.tuning import SEARCHES, sample_trials
 
+    # One panel per search: the held-out fruit rate of each trial on the validation seeds
+    # (small dots: single seeds, large dots: their mean) against its learning rate,
+    # with the default (trial 0) and the selected trial marked.
     panels = [("ppo_mlp", "learning_rate", "PPO · MLP"), ("connectome", "learning_rate", "PPO · Bio and Random"),
               ("dqn_mlp", "dqn_learning_rate", "DQN · MLP")]
     defaults = TrainingConfig()

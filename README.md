@@ -1,3 +1,12 @@
+## Reinforcement Learning Final Project
+
+Student group YZM
+
+Group members:
+- Mohammad Abbas
+- Yoseph Naoom
+- Zakariya Mohamed Shafe
+
 # Fruit-fly odor navigation with a connectome-constrained RL agent
 
 Does the wiring of a real fly brain help a reinforcement-learning agent? A
@@ -48,8 +57,6 @@ experiments/   command-line scripts
   results.py       report tables, learning curves and held-out figure
   figures.py       trajectory figure and tuning figure
   runs.py          list saved runs; zip experiments as a snapshot
-  verify_reproduction.py   check that the code reproduces the saved runs exactly
-  check_connectome_data.py check the connectivity tables against the paper
 tests/         pytest suite
 data/raw/berck2016/   connectivity tables (eLife 14859 supplementary files 1 and 2, CC BY 4.0)
 data/results/         tables, rankings and figures of the report
@@ -77,8 +84,7 @@ exact versions; `requirements.txt` the direct dependencies).
 python -m venv .venv
 .venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements-lock.txt
-python -m pytest                     # about 20 seconds
-python -m experiments.check_connectome_data
+python -m pytest                     # about 20 seconds; includes checks of the connectome tables
 ```
 
 The connectivity tables are included in `data/raw/berck2016/`. They are
@@ -126,15 +132,6 @@ python -m experiments.figures tuning
 python -m experiments.figures trajectories --experiment final_r2 --seed 100
 ```
 
-**4. Check reproduction.** With the saved runs in `data/runs/`, this replays
-every run's held-out evaluation from its saved model and retrains the first
-20,000 steps from scratch, and reports whether both match the saved results
-exactly. A quick version: `--episodes 5 --train-steps 4096`.
-
-```powershell
-python -m experiments.verify_reproduction
-```
-
 The trained runs are not stored in git (64 MB without the DQN replay buffers;
 26 MB zipped). This packs all of them, tuning runs included, into a zip in
 `data/snapshots/`. Unzip its `runs/` folder into `data/runs/` to restore them:
@@ -157,6 +154,5 @@ python -m experiments.runs snapshot final_r2 tune_ppo_mlp tune_dqn_mlp tune_conn
   gives bitwise-identical training logs and evaluations. Other platforms or
   library versions may give slightly different numbers.
 - The git tag `experiments-final` marks the code exactly as it was when the runs
-  were trained. The code has been reorganized since then, and
-  `experiments.verify_reproduction` confirms that the current version still
-  reproduces those runs exactly.
+  were trained. The code has been reorganized since then without changing how
+  agents are trained or evaluated.

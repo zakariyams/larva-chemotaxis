@@ -1,18 +1,6 @@
-"""Train agents: one saved run per seed, trained one after another, each evaluated on its test episodes.
+"""Train agents: one saved run per seed, each evaluated on its held-out test episodes afterwards.
 
-    .venv\\Scripts\\python.exe -m experiments.train --agent ppo_bio --seed 100 101 102 103 104 --experiment final_r2
-    .venv\\Scripts\\python.exe -m experiments.train --agent ppo_mlp --seed 0 --steps 300000 --set learning_rate=0.001
-    .venv\\Scripts\\python.exe -m experiments.train --resume --run-dir data\\runs\\<id>
-
-Defaults are the report's protocol: the default arena (environment/config.py),
-1,000,000 training steps and 100 held-out test episodes. ``--set NAME=VALUE``
-overrides a TrainingConfig field (rl/config.py), ``--env NAME=VALUE`` a
-FruitEnvConfig field; both are repeatable and recorded in the run's config.json.
-Each run prints its directory under data/runs/.
-
-``--run-dir`` trains already created run directories (experiments.tune starts its
-workers this way); with ``--resume`` it continues interrupted runs from their
-last checkpoint instead.
+    python -m experiments.train --agent ppo_bio --seed 100 101 102 103 104 --experiment final_r2
 """
 from __future__ import annotations
 
@@ -29,6 +17,7 @@ from rl.training import train_run
 def run_batch(directories: list[Path], resume: bool = False) -> bool:
     """Train prepared run directories in order; False if any run failed."""
     ok = True
+    # One run after another in this process; parallel training means several processes.
     for directory in directories:
         print(f"{directory.name}: {'resuming' if resume else 'training'}", flush=True)
         train_run(directory, resume=resume)
@@ -47,24 +36,28 @@ def override_parser(config_class, reserved: tuple[str, ...]):
         if not separator or name not in known or name in reserved:
             raise argparse.ArgumentTypeError(
                 f"{text!r}: use NAME=VALUE with a {config_class.__name__} field other than {', '.join(reserved)}")
+        # Convert the text to the type of the field's default value (int, float, bool or str).
         kind = type(known[name].default)
         try:
             if kind is bool:
                 if value.lower() not in ("true", "false", "1", "0"):
                     raise ValueError("expected true or false")
                 return name, value.lower() in ("true", "1")
-            return name, kind(float(value)) if kind is int else kind(value)
+            return name, kind(float(value)) if kind is int else kind(value)   # int via float: "1e6" works
         except ValueError as exc:
             raise argparse.ArgumentTypeError(f"{text!r}: {exc}") from exc
     return parse
 
 
+# --set changes a TrainingConfig field (rl/config.py) and --env a FruitEnvConfig field
+# (environment/config.py). Fields with their own option cannot be set this way.
 parse_override = override_parser(TrainingConfig, ("agent", "seed", "total_timesteps", "evaluation_episodes"))
 parse_environment = override_parser(FruitEnvConfig, ("seed",))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # The defaults are the protocol of the report: default arena, 1M steps, 100 test episodes.
     parser.add_argument("--agent", choices=AGENTS, default="ppo_mlp")
     parser.add_argument("--seed", type=int, nargs="+", help="Training seeds; each becomes its own run")
     parser.add_argument("--steps", type=int, default=1_000_000, help="Training steps per run")
@@ -74,6 +67,7 @@ def main() -> None:
                         help="Override a TrainingConfig field, e.g. --set learning_rate=0.001")
     parser.add_argument("--env", metavar="NAME=VALUE", action="append", default=[], type=parse_environment,
                         help="Override a FruitEnvConfig field, e.g. --env odor_similarity=0.8")
+    # experiments.tune creates its run directories first and starts its workers with --run-dir.
     parser.add_argument("--run-dir", type=Path, nargs="+", help="Train these existing run directories instead")
     parser.add_argument("--resume", action="store_true", help="With --run-dir: continue from the last checkpoint")
     args = parser.parse_args()
@@ -83,6 +77,8 @@ def main() -> None:
     elif args.resume or not args.seed:
         parser.error("give --seed to create new runs, or --run-dir (with --resume) for existing ones")
     else:
+        # Create one run directory per seed; its config.json records every setting,
+        # including the --set and --env overrides.
         directories = []
         for seed in args.seed:
             try:

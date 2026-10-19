@@ -1,14 +1,6 @@
 """List saved runs, or pack whole experiments into a zip (for backup or for sharing the results).
 
-    .venv\\Scripts\\python.exe -m experiments.runs                          # every run, grouped by experiment
-    .venv\\Scripts\\python.exe -m experiments.runs --experiment final_r2
-    .venv\\Scripts\\python.exe -m experiments.runs snapshot final_r2 tune_ppo_mlp_confirm
-
-Every run lives in data/runs/<id>/ (rl/storage.py); its experiment label is set
-with ``--experiment`` when it is trained. A snapshot zips every file of the
-chosen experiments' runs except DQN replay buffers (only needed to resume
-training, ~35 MB each), plus data/results/ and an index.csv, into
-data/snapshots/. Unzip its runs/ folder into data/runs/ to restore them.
+    python -m experiments.runs [--experiment final_r2]   |   python -m experiments.runs snapshot final_r2 ...
 """
 from __future__ import annotations
 
@@ -24,6 +16,7 @@ from rl.evaluation import GREEDY, RANDOM, SAMPLED
 from rl.storage import ACTIVE, RESULTS, ROOT, load_runs
 
 SNAPSHOTS = ROOT / "data" / "snapshots"
+# Not packed: DQN replay buffers (~35 MB each, only needed to resume training) and temporary files.
 SNAPSHOT_SKIP = ("replay_buffer", ".partial.", ".tmp")
 
 
@@ -61,6 +54,8 @@ def snapshot(labels: list[str], runs: list[dict]) -> None:
     active = [run["id"][:8] for run in chosen if run["status"] in ACTIVE]
     if active:
         sys.exit(f"Runs still active: {active}. Snapshot when they have finished.")
+    # The zip holds runs/<id>/..., results/... (all of data/results/) and index.csv.
+    # To restore the runs, unzip its runs/ folder into data/runs/.
     SNAPSHOTS.mkdir(parents=True, exist_ok=True)
     path = SNAPSHOTS / f"{'+'.join(labels)}_{datetime.now():%Y-%m-%d_%H%M}.zip"
     index = io.StringIO()

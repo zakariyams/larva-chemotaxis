@@ -1,23 +1,6 @@
-"""Turn completed runs into the report's tables and figures (report Tables 2-3, Figure 1).
+"""The report's result tables and figures from completed runs (no training; data/runs/ is not changed).
 
-    .venv\\Scripts\\python.exe -m experiments.results final_r2 tune_connectome_confirm tune_ppo_mlp_confirm tune_dqn_mlp_confirm
-    .venv\\Scripts\\python.exe -m experiments.results final_r2 --threshold 0.7 --no-rules
-
-Runs are grouped into conditions by agent and any ``--set`` overrides (the tuned
-configurations), pooling seeds. For each condition:
-
-* held-out results (100 fresh episodes per seed, never used in training) as
-  mean ± standard deviation over seeds: fruit, poison and timeout rates for the
-  greedy and the sampled policy (DQN: epsilon-greedy), and steps to the fruit;
-* learning speed: training steps until the rolling success over the last
-  ``--rolling`` training episodes first reaches ``--threshold``;
-* reference agents on the same held-out episodes: random, the odor rule and
-  the informed rule (agents/);
-* permutation tests between conditions on per-seed sampled fruit rates.
-
-Writes summary.md, summary.json, learning_curves.png and heldout.png to
-data/results/<experiments>/. Only completed runs count; others are listed.
-Nothing in data/runs/ is modified.
+    python -m experiments.results final_r2 tune_connectome_confirm tune_ppo_mlp_confirm tune_dqn_mlp_confirm
 """
 from __future__ import annotations
 
@@ -45,10 +28,12 @@ REFERENCES = ((RANDOM, "Random agent", (0, (2, 2))), (ODOR_RULE, "Odor rule", (0
 INK, INK_2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e5e4e0", "#ffffff"
 
 
-# ---------------------------------------------------------------- loading
+# Loading
 
 def condition_of(run: dict, manifest: dict) -> str:
     """Display name of the condition a run belongs to; seeds are pooled within it."""
+    # A condition is an agent plus any --set overrides (the tuned configurations),
+    # e.g. "PPO · MLP · ent_coef=0.002 · learning_rate=0.00034 · n_steps=512".
     name = AGENT_NAMES.get(run["agent"], run["agent"])
     parts = []
     for key, value in sorted((manifest.get("overrides") or {}).items()):
@@ -71,6 +56,8 @@ def steps_to_threshold(steps: np.ndarray, fruit: np.ndarray, threshold: float, w
     """First timestep at which the success rate of the last ``window`` training episodes reaches threshold."""
     if len(fruit) < window:
         return None
+    # Mean over each window of `window` consecutive training episodes; the first window
+    # reaching the threshold ends at episode hits[0] + window - 1.
     rolling = np.convolve(fruit, np.ones(window) / window, mode="valid")
     hits = np.flatnonzero(rolling >= threshold)
     return int(steps[hits[0] + window - 1]) if len(hits) else None
@@ -84,13 +71,14 @@ def load(experiments: list[str], rules: bool) -> tuple[dict, list[dict], list[di
         if run["experiment"] not in experiments:
             continue
         if run["status"] != "completed" or not run["evaluation"]:
-            skipped.append(run)
+            skipped.append(run)   # listed at the end of summary.md, never counted
             continue
         manifest = read_json(run["directory"] / "config.json")
         label = condition_of(run, manifest)
         condition = conditions.setdefault(label, {"label": label, "agent": run["agent"], "runs": []})
         condition["runs"].append({**run, "environment": manifest["environment"],
                                   "budget": manifest["training"]["total_timesteps"]})
+        # One arena per seed: the reference agents are re-played in it (same test episodes).
         environments.setdefault(run["seed"], (manifest["environment"], run["evaluation"][RANDOM]["episodes"]))
     check_environments(conditions)
     references = reference_results(conditions, environments, rules)
@@ -125,15 +113,17 @@ def reference_results(conditions: dict, environments: dict, rules: bool) -> list
     rows = []
     for seed, (environment, episodes) in sorted(environments.items()):
         row = {"seed": seed, RANDOM: randoms[seed][0]}   # identical across conditions: same episodes
+        # The rules are not stored in any run, so they are played now on the same test episodes.
         if rules:
             row.update(evaluate_rules(environment, seed, episodes))
         rows.append(row)
     return rows
 
 
-# ---------------------------------------------------------------- statistics
+# Statistics
 
 def mean_sd(values) -> tuple[float, float]:
+    # Mean and sample standard deviation over seeds; NaN where undefined (shown as "–").
     values = np.asarray([v for v in values if v is not None], dtype=float)
     if not len(values):
         return float("nan"), float("nan")
@@ -142,6 +132,8 @@ def mean_sd(values) -> tuple[float, float]:
 
 def permutation_p(a: list[float], b: list[float]) -> float:
     """Exact two-sided permutation test on the difference of means (unpaired)."""
+    # Every way of splitting the pooled values into groups of the original sizes;
+    # p = share of splits whose mean difference is at least the observed one.
     pooled, n = np.array(a + b), len(a)
     observed = abs(np.mean(a) - np.mean(b))
     diffs = [abs(pooled[list(idx)].mean() - np.delete(pooled, list(idx)).mean())
@@ -154,6 +146,8 @@ def sign_flip_p(a: dict, b: dict) -> tuple[float, int] | None:
     seeds = sorted(set(a) & set(b))
     if len(seeds) < 2:
         return None
+    # Under "no difference" each per-seed difference is equally likely to have either sign,
+    # so compare the observed mean difference with all 2^n sign patterns.
     d = np.array([a[s] - b[s] for s in seeds])
     observed = abs(d.mean())
     flips = [abs((d * signs).mean()) for signs in itertools.product((1, -1), repeat=len(d))]
@@ -161,6 +155,9 @@ def sign_flip_p(a: dict, b: dict) -> tuple[float, int] | None:
 
 
 def summarize(conditions: dict, references: list[dict], threshold: float, window: int) -> dict:
+    # Per condition: held-out fruit, poison and timeout rates and steps to the fruit, for
+    # sampled and greedy actions (mean ± sd over seeds); and learning speed, the training
+    # steps until the rolling training success first reaches `threshold`.
     summary = {"threshold": threshold, "rolling_window": window, "conditions": [], "references": [], "tests": []}
     for condition in ordered(conditions):
         runs = sorted(condition["runs"], key=lambda r: r["seed"])
@@ -177,12 +174,14 @@ def summarize(conditions: dict, references: list[dict], threshold: float, window
         row["steps_to_threshold"] = reached
         row["per_seed_sampled"] = {r["seed"]: r["evaluation"][SAMPLED]["success_rate"] for r in runs}
         summary["conditions"].append(row)
+    # The same rates for the reference agents (random agent and both rules).
     for key, label, _ in REFERENCES:
         evals = [ref[key] for ref in references if key in ref]
         if evals:
             summary["references"].append({"label": label, "key": key, "seeds": len(evals), **{
                 metric: mean_sd(e.get(metric) for e in evals)
                 for metric in ("success_rate", "poison_rate", "timeout_rate", "successful_mean_steps")}})
+    # Pairwise tests between conditions on the per-seed sampled fruit rates.
     rows = [row for row in summary["conditions"] if len(row["seeds"]) > 1]   # a test needs a spread
     for a, b in itertools.combinations(rows, 2):
         x, y = a["per_seed_sampled"], b["per_seed_sampled"]
@@ -195,11 +194,12 @@ def summarize(conditions: dict, references: list[dict], threshold: float, window
 
 
 def ordered(conditions: dict) -> list[dict]:
+    # Report order: by agent (MLP, Bio, Random, DQN), the default before its tuned variant.
     rank = lambda c: (AGENT_ORDER.index(c["agent"]) if c["agent"] in AGENT_ORDER else len(AGENT_ORDER), c["label"])
     return sorted(conditions.values(), key=rank)
 
 
-# ---------------------------------------------------------------- tables
+# Tables
 
 def pct(value: tuple[float, float]) -> str:
     mean, sd = value
@@ -222,6 +222,8 @@ def speed(reached: list) -> str:
     return f"{np.median(hits) / 1000:.0f}k ({len(hits)}/{len(reached)})"
 
 
+
+# Summarize all results in a markdown file
 def markdown(summary: dict, skipped: list[dict], experiments: list[str]) -> str:
     t, w = summary["threshold"], summary["rolling_window"]
     lines = [f"# Results: {', '.join(experiments)}", "",
@@ -261,7 +263,7 @@ def markdown(summary: dict, skipped: list[dict], experiments: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-# ---------------------------------------------------------------- figures
+# Figures
 
 def style_axes(ax) -> None:
     ax.set_facecolor(SURFACE)
@@ -396,7 +398,7 @@ def heldout_figure(conditions: list[dict], references: list[dict], summary: dict
     plt.close(fig)
 
 
-# ---------------------------------------------------------------- main
+# Main
 
 def jsonable(value):
     """NaN (an undefined mean or spread) becomes null; tuples become lists."""
@@ -419,6 +421,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="Output directory (default data/results/<experiments>)")
     args = parser.parse_args()
 
+    # Writes summary.md, summary.json, learning_curves.png and heldout.png to
+    # data/results/<experiment labels joined by "+">/.
     conditions, references, skipped = load(args.experiments, rules=not args.no_rules)
     if not conditions:
         raise SystemExit(f"No completed runs in {args.experiments}. See: python -m experiments.runs")

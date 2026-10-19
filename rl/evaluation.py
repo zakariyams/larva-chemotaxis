@@ -1,4 +1,4 @@
-"""Held-out evaluation, identical for every agent (report section 5).
+"""Held-out evaluation, identical for every agent.
 
 After training, each run is scored on ``evaluation_episodes`` test episodes whose
 seeds come from a separate namespace that training never uses. All agents of a

@@ -1,18 +1,6 @@
-"""Random-search hyperparameter tuning (search definitions and protocol: rl/tuning.py).
+"""Random-search hyperparameter tuning; the searches themselves are defined in rl/tuning.py.
 
-    .venv\\Scripts\\python.exe -m experiments.tune plan ppo_mlp             # search space and sampled trials
-    .venv\\Scripts\\python.exe -m experiments.tune run ppo_mlp --workers 4  # train every trial on validation seeds
-    .venv\\Scripts\\python.exe -m experiments.tune select ppo_mlp           # rank trials, name the winner
-    .venv\\Scripts\\python.exe -m experiments.tune confirm ppo_mlp --workers 4  # winner on the test seeds
-
-Searches: ppo_mlp, dqn_mlp, connectome (Bio and Random tuned jointly).
-
-``run`` and ``confirm`` are idempotent: a run whose training and arena
-configuration already exists in data/runs/ (whatever its label, e.g. one started
-by hand with experiments.train) is reused, and runs still queued or training elsewhere are
-left alone, so interrupted searches can simply be started again. New runs are
-labelled tune_<search> (confirmation: tune_<search>_confirm) and carry their trial
-number in config.json. ``--workers`` processes train in parallel, each one CPU core.
+    python -m experiments.tune plan|run|select|confirm ppo_mlp|dqn_mlp|connectome
 """
 from __future__ import annotations
 
@@ -28,8 +16,10 @@ from rl.config import plan_run, training_config_from_dict
 from rl.storage import ACTIVE, RESULTS, ROOT, RUNS, create_run, process_alive, read_json, write_json
 from rl.tuning import SEARCHES, TEST_SEEDS, Search, rank, sample_trials
 
-STALE_SECONDS = 15 * 60   # a "training" run without a process id, unchanged this long, is dead
-OWNER = "owner_pid"       # file in a run directory: the tune worker process that will train it
+# A "training" run without a process id whose status.json has not changed for this long is dead.
+STALE_SECONDS = 15 * 60
+# File in a run directory naming the tune worker process that will train it.
+OWNER = "owner_pid"
 
 
 def existing_runs() -> list[dict]:
@@ -77,6 +67,9 @@ def plan(search: Search, seeds, steps: int) -> list[dict]:
 
 def match(planned: dict, runs: list[dict]) -> dict | None:
     """The best existing run with this exact configuration: completed, else still active."""
+    # Runs are matched by configuration, not by label, so a run started by hand with
+    # experiments.train counts too. This makes run/confirm safe to start again after
+    # an interruption: finished runs are reused and only the missing ones are trained.
     same = [run for run in runs if run["training"] == asdict(planned["settings"])
             and run["environment"] == asdict(planned["arena"])]
     for wanted in ("completed", *ACTIVE):
@@ -108,6 +101,8 @@ def launch(search: Search, planned: list[dict], label: str, workers: int) -> Non
                               extra={"tuning": {"search": search.name, "trial": item["trial"],
                                                 "sampler_seed": search.sampler_seed}})
                    for item in todo]
+    # Split the runs over parallel worker processes (each uses one CPU core);
+    # their output goes to data/runtime/<label>_worker<n>.log.
     workers = max(1, min(workers, len(directories)))
     logs = ROOT / "data" / "runtime"
     logs.mkdir(parents=True, exist_ok=True)
@@ -136,6 +131,7 @@ def scores(search: Search) -> tuple[dict, dict]:
     poison: dict[int, dict[str, list[float]]] = {}
     for item in plan(search, search.seeds, search.tuning_steps):
         found = match(item, runs)
+        # The score of a trial is its held-out fruit rate with sampled actions (rl/tuning.py).
         table.setdefault(item["trial"], {}).setdefault(item["agent"], [])
         poison.setdefault(item["trial"], {}).setdefault(item["agent"], [])
         if found and found["status"] == "completed":
@@ -204,6 +200,10 @@ def main() -> None:
     args = parser.parse_args()
     search = SEARCHES[args.search]
 
+    # plan:    print the search space and the sampled trials
+    # run:     train every trial on the validation seeds (labelled tune_<search>)
+    # select:  rank the trials and write data/results/tune_<search>/ranking.md
+    # confirm: retrain the winner on the test seeds (labelled tune_<search>_confirm)
     if args.command == "plan":
         print(f"{search.name}: agents {', '.join(search.agents)}; sampler seed {search.sampler_seed}; "
               f"seeds {list(search.seeds)}; {search.tuning_steps:,} steps per run")

@@ -1,4 +1,4 @@
-"""Training configuration and the agents of the study (report Table 1).
+"""Training configuration and the agents of the study.
 
 Every run is fully described by a ``TrainingConfig`` and a ``FruitEnvConfig``,
 both written to the run's config.json when it is created (rl/storage.py).
@@ -23,20 +23,22 @@ class TrainingConfig:
     agent: str = "ppo_mlp"
     total_timesteps: int = 1_000_000
     seed: int = 0                     # seeds the network, the action sampling and the training arena
-    evaluation_episodes: int = 100    # held-out test episodes after training (rl/evaluation.py)
+    evaluation_episodes: int = 100    # held-out test episodes after training for evaluation
+    
     # PPO (Stable-Baselines3 defaults except n_steps)
     learning_rate: float = 0.0003
     n_steps: int = 1024               # rollout length per update
     batch_size: int = 64              # also used by DQN
     n_epochs: int = 10
-    gamma: float = 0.99               # also used by DQN
-    gae_lambda: float = 0.95
+    gamma: float = 0.99               # discount factor, also used by DQN
+    gae_lambda: float = 0.95          # Generalized advantage estimation for balancing bias and variance.
     clip_range: float = 0.2
     ent_coef: float = 0.01
-    # Connectome actor (connectome/policy.py): recurrent settling iterations per step
-    # and the parameter-free normalization of the projection-neuron readout
+
+    # For the connectome actor, compliant with (connectome/policy.py)
     settle_steps: int = 4
     readout_norm: bool = True
+
     # DQN (agent dqn_mlp). SB3 defaults, except that replay buffer, warm-up, target
     # update interval and exploration schedule are scaled down from SB3's Atari budgets.
     dqn_learning_rate: float = 0.0001
@@ -71,11 +73,8 @@ class TrainingConfig:
 
 
 def training_config_from_dict(values: dict) -> TrainingConfig:
-    """The training settings of a saved run (the ``training`` entry of its config.json).
+    """The training settings of a saved run."""
 
-    Runs from earlier versions also store ``sensory_transform``; only its value
-    "log" (the log-odor stage every run in the report uses) is still supported.
-    """
     values = dict(values)
     transform = values.pop("sensory_transform", "log")
     if transform != "log":
@@ -85,13 +84,7 @@ def training_config_from_dict(values: dict) -> TrainingConfig:
 
 def plan_run(agent: str, seed: int, steps: int, *, evaluation_episodes: int = 100,
              overrides: dict | None = None, environment: dict | None = None) -> tuple[TrainingConfig, FruitEnvConfig]:
-    """The exact training and arena configuration of one run.
-
-    ``overrides`` are TrainingConfig fields (e.g. tuned hyperparameters) and
-    ``environment`` FruitEnvConfig fields. The arena's odor pair is drawn from the
-    training seed, so each seed learns a different fruit/poison pair and results
-    are not about one particular pair; an explicit ``odor_profile_seed`` pins it.
-    """
+    """The exact training and arena configuration of one run."""
     overrides, environment = dict(overrides or {}), dict(environment or {})
     settings = TrainingConfig(agent=agent, total_timesteps=steps, seed=seed,
                               evaluation_episodes=evaluation_episodes, **overrides)
