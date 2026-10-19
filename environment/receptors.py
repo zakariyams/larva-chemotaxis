@@ -1,4 +1,4 @@
-"""Odor identity: receptor response profiles of the fruit and poison (report eq. 4-5).
+"""Odor identity: receptor response profiles of the fruit and poison.
 
 Each odor source has a fixed response profile over
 the larval receptor types: profile[r] in [0, 1] is how strongly that odor
@@ -26,18 +26,18 @@ import numpy as np
 RECEPTOR_TYPES = ("1a", "13a", "22c", "24a", "30a", "33a", "35a", "42a", "42b", "45a", "45b",
                   "47a & 33b", "49a", "59a", "63a", "67b", "74a", "82a", "83a", "85c", "94a & 94b")
 
-
+# Draws a sample from a gamma distribution
 def _draw(rng: np.random.Generator, channels: int) -> np.ndarray:
     raw = rng.gamma(shape=0.6, scale=1.0, size=channels)
     return raw / raw.max()
 
-
+# Computes cosine similarity
 def cosine(a: np.ndarray, b: np.ndarray) -> float:
     return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 
 def odor_profiles(channels: int, similarity: float, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """(fruit, poison) profiles with cosine(fruit, poison) == ``similarity`` (above the draws' own).
+    """(fruit, poison) profiles with cosine(fruit, poison) == ``similarity``.
 
     Both are normalized so their strongest receptor responds with 1.0. If the
     independent draw is already more similar than requested, it is used as is;
@@ -51,7 +51,7 @@ def odor_profiles(channels: int, similarity: float, seed: int = 0) -> tuple[np.n
     other = _draw(rng, channels)
     if similarity <= cosine(fruit, other):
         return fruit, other
-    low, high = 0.0, 1.0           # cosine of the blend rises monotonically with the fruit weight
+    low, high = 0.0, 1.0          
     for _ in range(60):
         mid = (low + high) / 2
         if cosine(fruit, mid * fruit + (1 - mid) * other) < similarity:

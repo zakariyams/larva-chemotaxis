@@ -1,8 +1,9 @@
-"""The fruit-navigation POMDP as a Gymnasium environment (report section 3).
+"""The fruit-navigation POMDP as a Gymnasium environment.
 
-State (hidden from the agent): fly position and heading, fruit and poison
+State: fly position and heading, fruit and poison
 positions, step count. Each reset places the fruit, then the poison at least
 ``source_separation`` away, then the fly clear of both, with a random heading.
+The state is not known by the agent.
 
 Observation: ``2 * receptor_channels`` odor readings in [0, 1], the left
 sensor's channels followed by the right sensor's (environment/odor.py).
@@ -29,6 +30,7 @@ from environment.config import FruitEnvConfig
 from environment.odor import OdorField, Source
 from environment.receptors import odor_profiles
 
+## Actions that the agent can take in the environment
 FORWARD, TURN_LEFT, TURN_RIGHT = 0, 1, 2
 
 
@@ -40,7 +42,7 @@ class EnvironmentState:
     fruit_position: NDArray[np.float64]
     heading: float
     steps: int = 0
-    poison_position: NDArray[np.float64] | None = None
+    poison_position: NDArray[np.float64] | None = None # Could be none if poison is not enabled
 
 
 class FruitEnv(gym.Env[NDArray[np.float32], int]):
@@ -94,7 +96,7 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
         return self._get_observation(), self._get_info(target_reached=False)
 
     def step(self, action: int) -> tuple[NDArray[np.float32], float, bool, bool, dict[str, Any]]:
-        """Apply one action (report eq. 6-8)."""
+        """Apply one action"""
         if self._state is None:
             raise RuntimeError("Call reset() before step().")
         if not self.action_space.contains(action):
@@ -108,7 +110,7 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
             state.agent_position = np.clip(
                 state.agent_position + displacement,
                 np.array([0.0, 0.0]),
-                np.array([self.config.arena_width, self.config.arena_height]),
+                np.array([self.config.arena_width, self.config.arena_height]),  # Setting the new position while still making sure the agent do not go out of bounds.
             )
         elif action == TURN_LEFT:
             state.heading = (state.heading + self.config.turn_angle) % (2.0 * math.pi)
@@ -163,7 +165,7 @@ class FruitEnv(gym.Env[NDArray[np.float32], int]):
     def _sample_agent_position(
         self, fruit_position: NDArray[np.float64], poison_position: NDArray[np.float64] | None
     ) -> NDArray[np.float64]:
-        """A uniform position outside both sources (rejection sampling)."""
+        """A uniform position outside both sources."""
         radius = self.config.fruit_radius
         for _ in range(1_000):
             candidate = self.np_random.uniform(

@@ -1,4 +1,4 @@
-"""Odor model: exponentially decaying concentration read by two lateral sensors (report eq. 3-4)."""
+"""Odor model: exponentially decaying concentration read by two lateral sensors."""
 from __future__ import annotations
 
 import math
@@ -29,6 +29,7 @@ class OdorField:
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Left and right sensor positions, ``sensor_offset`` to each side of the head."""
         left_direction = np.array([-math.sin(heading), math.cos(heading)], dtype=np.float64)
+        # Both the antenna lobes are set with some offset to either sides of the agents position. 
         left = agent_position + self.sensor_offset * left_direction
         right = agent_position - self.sensor_offset * left_direction
         return left, right

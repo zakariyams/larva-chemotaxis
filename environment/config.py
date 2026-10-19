@@ -1,11 +1,10 @@
-"""Configuration of the fruit-navigation arena (report section 3).
+"""Configuration of the fruit-navigation environment.
 
-The defaults are the task used for every experiment in the report: a 10 x 10
+The defaults are the task used for every experiment: a 10 x 10
 arena with a fruit and a poison, observed through 21 receptor channels on each
 side of the fly's head.
 """
 from __future__ import annotations
-
 import math
 from dataclasses import dataclass
 
@@ -76,13 +75,11 @@ class FruitEnvConfig:
                 raise ValueError("source_separation is too large for this arena.")
 
 
-# Fields of earlier versions that saved runs still store in config.json. Rendering
-# settings never affected the episodes, so they are ignored; the others are only
-# accepted with the one value the current environment implements.
+# Fields of earlier versions that saved runs still store in config.json.
 _IGNORED_FIELDS = ("render_mode", "render_size", "render_fps")
 _FIXED_FIELDS = {"observation_mode": "odor", "odor_enabled": True}
 
-
+# Load the configuration of an arena from an earlier run that was saved
 def env_config_from_dict(values: dict) -> FruitEnvConfig:
     """The arena of a saved run (the ``environment`` entry of its config.json)."""
     values = {key: value for key, value in values.items() if key not in _IGNORED_FIELDS}
