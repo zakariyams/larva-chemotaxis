@@ -8,17 +8,8 @@ venv/
 dist/
 build/
 *.egg-info/
-node_modules/
-dashboard/dist/
-*.tsbuildinfo
-.sites-runtime/
-.pnpm-store/
 
-# Connectome datasets are large and must remain local.
-*.feather
-data/raw/
+# Trained runs and their backups are large; data/raw/ (the connectome tables) is committed.
 data/runs/
-data/archive/
 data/snapshots/
 data/runtime/
-data/odor_identity/

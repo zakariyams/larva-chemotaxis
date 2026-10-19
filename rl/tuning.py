@@ -21,14 +21,15 @@ Protocol (experiments/tune.py runs it):
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
 VALIDATION_SEEDS = (0, 1, 2)
 TEST_SEEDS = (100, 101, 102, 103, 104)
-R2_ARENA = {"receptor_channels": 21, "poison_enabled": True}   # the task of all final experiments
 
+
+# ---------------------------------------------------------------- distributions
 
 @dataclass(frozen=True)
 class LogUniform:
@@ -69,8 +70,11 @@ def round_sig(value: float, digits: int = 2) -> float:
     return float(f"{value:.{digits}g}")
 
 
+# ---------------------------------------------------------------- searches
+
 @dataclass(frozen=True)
 class Search:
+    """One random search; every run of it uses the default arena (environment/config.py)."""
     name: str
     agents: tuple[str, ...]
     space: dict            # TrainingConfig field -> distribution, sampled in this order
@@ -79,7 +83,6 @@ class Search:
     tuning_steps: int      # budget per tuning run
     final_steps: int       # budget of the confirmation runs (as the final experiments)
     seeds: tuple[int, ...] = VALIDATION_SEEDS
-    environment: dict = field(default_factory=lambda: dict(R2_ARENA))
 
     @property
     def label(self) -> str:

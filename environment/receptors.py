@@ -1,6 +1,6 @@
-"""Odor identity: receptor response profiles for the fruit and poison sources.
+"""Odor identity: receptor response profiles of the fruit and poison (report eq. 4-5).
 
-With ``receptor_channels > 0`` each odor source has a fixed response profile over
+Each odor source has a fixed response profile over
 the larval receptor types: profile[r] in [0, 1] is how strongly that odor
 activates receptor r at full concentration. The sensor reading of channel r is
 the sum over sources of ``profile[r] * exp(-decay * distance)``, so odor
@@ -41,7 +41,6 @@ def odor_profiles(channels: int, similarity: float, seed: int = 0) -> tuple[np.n
 
     Both are normalized so their strongest receptor responds with 1.0. If the
     independent draw is already more similar than requested, it is used as is;
-    ``achieved_similarity`` reports the real value.
     """
     if channels < 1:
         raise ValueError("channels must be positive.")
@@ -62,6 +61,3 @@ def odor_profiles(channels: int, similarity: float, seed: int = 0) -> tuple[np.n
     poison = high * fruit + (1 - high) * other
     return fruit, poison / poison.max()
 
-
-def achieved_similarity(channels: int, similarity: float, seed: int = 0) -> float:
-    return cosine(*odor_profiles(channels, similarity, seed))

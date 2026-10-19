@@ -1,19 +1,18 @@
-"""Turn completed runs into the report's tables and figures.
+"""Turn completed runs into the report's tables and figures (report Tables 2-3, Figure 1).
 
-    .venv\\Scripts\\python.exe -m experiments.results                                   # final_r2
-    .venv\\Scripts\\python.exe -m experiments.results final_r2 ablation_no_norm ablation_raw_odor
+    .venv\\Scripts\\python.exe -m experiments.results final_r2 tune_connectome_confirm tune_ppo_mlp_confirm tune_dqn_mlp_confirm
     .venv\\Scripts\\python.exe -m experiments.results final_r2 --threshold 0.7 --no-rules
 
-Runs are grouped into conditions by agent, odor input and any ``--set`` overrides
-(e.g. "Bio connectome · no readout norm"), pooling seeds. For each condition:
+Runs are grouped into conditions by agent and any ``--set`` overrides (the tuned
+configurations), pooling seeds. For each condition:
 
 * held-out results (100 fresh episodes per seed, never used in training) as
   mean ± standard deviation over seeds: fruit, poison and timeout rates for the
   greedy and the sampled policy (DQN: epsilon-greedy), and steps to the fruit;
 * learning speed: training steps until the rolling success over the last
   ``--rolling`` training episodes first reaches ``--threshold``;
-* reference agents on the same held-out episodes: random, the hand-coded odor
-  rule and, in receptor-channel arenas, the informed rule (told the answer);
+* reference agents on the same held-out episodes: random, the odor rule and
+  the informed rule (agents/);
 * permutation tests between conditions on per-seed sampled fruit rates.
 
 Writes summary.md, summary.json, learning_curves.png and heldout.png to
@@ -30,8 +29,8 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments.runs import load_runs
-from rl.experiment_store import ROOT, read_json, write_json
+from rl.evaluation import GREEDY, INFORMED_RULE, ODOR_RULE, RANDOM, SAMPLED, evaluate_rules
+from rl.storage import RESULTS, load_runs, read_json, write_json
 
 AGENT_NAMES = {"ppo_mlp": "PPO · MLP", "ppo_bio": "PPO · Bio connectome",
                "ppo_random_graph": "PPO · Random connectome", "dqn_mlp": "DQN · MLP"}
@@ -41,8 +40,8 @@ AGENT_ORDER = list(AGENT_NAMES)
 AGENT_STYLE = {"ppo_mlp": ("#2a78d6", "-"), "ppo_bio": ("#eb6834", "-"),
                "ppo_random_graph": ("#1baf7a", "--"), "dqn_mlp": ("#eda100", ":")}
 EXTRA_STYLES = [("#e87ba4", "-."), ("#008300", (0, (5, 1))), ("#4a3aa7", (0, (1, 2))), ("#e34948", (0, (3, 1, 1, 1)))]
-REFERENCES = (("random", "Random agent", (0, (2, 2))), ("odor_rule", "Odor rule", (0, (6, 2))),
-              ("informed_rule", "Informed rule", (0, (1, 1))))
+REFERENCES = ((RANDOM, "Random agent", (0, (2, 2))), (ODOR_RULE, "Odor rule", (0, (6, 2))),
+              (INFORMED_RULE, "Informed rule", (0, (1, 1))))
 INK, INK_2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e5e4e0", "#ffffff"
 
 
@@ -52,8 +51,6 @@ def condition_of(run: dict, manifest: dict) -> str:
     """Display name of the condition a run belongs to; seeds are pooled within it."""
     name = AGENT_NAMES.get(run["agent"], run["agent"])
     parts = []
-    if run["odor"] != "log":
-        parts.append(f"{run['odor']} odor")
     for key, value in sorted((manifest.get("overrides") or {}).items()):
         parts.append("no readout norm" if (key, value) == ("readout_norm", False) else f"{key}={value}")
     return " · ".join([name, *parts])
@@ -94,7 +91,7 @@ def load(experiments: list[str], rules: bool) -> tuple[dict, list[dict], list[di
         condition = conditions.setdefault(label, {"label": label, "agent": run["agent"], "runs": []})
         condition["runs"].append({**run, "environment": manifest["environment"],
                                   "budget": manifest["training"]["total_timesteps"]})
-        environments.setdefault(run["seed"], (manifest["environment"], run["evaluation"]["random"]["episodes"]))
+        environments.setdefault(run["seed"], (manifest["environment"], run["evaluation"][RANDOM]["episodes"]))
     check_environments(conditions)
     references = reference_results(conditions, environments, rules)
     return conditions, references, skipped
@@ -121,21 +118,15 @@ def check_environments(conditions: dict) -> None:
 
 def reference_results(conditions: dict, environments: dict, rules: bool) -> list[dict]:
     """Per seed: the random agent (from the runs) and the rules (re-played on the same episodes)."""
-    from experiments.evaluate_baselines import evaluate_rule
-    from agents.odor_follow_agent import OdorFollowAgent
-
     randoms = defaultdict(list)
     for condition in conditions.values():
         for run in condition["runs"]:
-            randoms[run["seed"]].append(run["evaluation"]["random"])
+            randoms[run["seed"]].append(run["evaluation"][RANDOM])
     rows = []
     for seed, (environment, episodes) in sorted(environments.items()):
-        row = {"seed": seed, "random": randoms[seed][0]}   # identical across conditions: same episodes
+        row = {"seed": seed, RANDOM: randoms[seed][0]}   # identical across conditions: same episodes
         if rules:
-            deadband = OdorFollowAgent().deadband
-            row["odor_rule"] = evaluate_rule(environment, seed, episodes, deadband)
-            if environment.get("receptor_channels"):
-                row["informed_rule"] = evaluate_rule(environment, seed, episodes, deadband, informed=True)
+            row.update(evaluate_rules(environment, seed, episodes))
         rows.append(row)
     return rows
 
@@ -175,7 +166,7 @@ def summarize(conditions: dict, references: list[dict], threshold: float, window
         runs = sorted(condition["runs"], key=lambda r: r["seed"])
         row = {"label": condition["label"], "agent": condition["agent"], "seeds": [r["seed"] for r in runs],
                "budget": sorted({r["budget"] for r in runs})}
-        for mode in ("ppo_stochastic", "ppo"):
+        for mode in (SAMPLED, GREEDY):
             evals = [r["evaluation"][mode] for r in runs]
             for metric in ("success_rate", "poison_rate", "timeout_rate", "successful_mean_steps"):
                 row[f"{mode}.{metric}"] = mean_sd(e.get(metric) for e in evals)
@@ -184,7 +175,7 @@ def summarize(conditions: dict, references: list[dict], threshold: float, window
             steps, fruit, _ = training_curve(run["directory"])
             reached.append(steps_to_threshold(steps, fruit, threshold, window))
         row["steps_to_threshold"] = reached
-        row["per_seed_sampled"] = {r["seed"]: r["evaluation"]["ppo_stochastic"]["success_rate"] for r in runs}
+        row["per_seed_sampled"] = {r["seed"]: r["evaluation"][SAMPLED]["success_rate"] for r in runs}
         summary["conditions"].append(row)
     for key, label, _ in REFERENCES:
         evals = [ref[key] for ref in references if key in ref]
@@ -373,7 +364,7 @@ def heldout_figure(conditions: list[dict], references: list[dict], summary: dict
     has_poison = any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
     metrics = [("success_rate", "Fruit reached")] + ([("poison_rate", "Poison eaten")] if has_poison else [])
     look = styles(conditions)
-    rows = [(c["label"], [r["evaluation"]["ppo_stochastic"] for r in sorted(c["runs"], key=lambda r: r["seed"])],
+    rows = [(c["label"], [r["evaluation"][SAMPLED] for r in sorted(c["runs"], key=lambda r: r["seed"])],
              look[c["label"]][0]) for c in conditions]
     rows += [(label, [ref[key] for ref in references if key in ref], INK_2)
              for key, label, _ in REFERENCES if any(key in ref for ref in references)]
@@ -431,7 +422,7 @@ def main() -> None:
     conditions, references, skipped = load(args.experiments, rules=not args.no_rules)
     if not conditions:
         raise SystemExit(f"No completed runs in {args.experiments}. See: python -m experiments.runs")
-    out = args.out or ROOT / "data" / "results" / "+".join(args.experiments)
+    out = args.out or RESULTS / "+".join(args.experiments)
     out.mkdir(parents=True, exist_ok=True)
     summary = summarize(conditions, references, args.threshold, args.rolling)
     text = markdown(summary, skipped, args.experiments)

@@ -9,7 +9,7 @@ Searches: ppo_mlp, dqn_mlp, connectome (Bio and Random tuned jointly).
 
 ``run`` and ``confirm`` are idempotent: a run whose training and arena
 configuration already exists in data/runs/ (whatever its label, e.g. one started
-by hand with train_ppo) is reused, and runs still queued or training elsewhere are
+by hand with experiments.train) is reused, and runs still queued or training elsewhere are
 left alone, so interrupted searches can simply be started again. New runs are
 labelled tune_<search> (confirmation: tune_<search>_confirm) and carry their trial
 number in config.json. ``--workers`` processes train in parallel, each one CPU core.
@@ -23,27 +23,29 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from config import env_config_from_dict
-from experiments.train_ppo import create_run, plan_run
-from rl.experiment_store import ACTIVE, ROOT, RUNS, process_alive, read_json, write_json
+from environment.config import env_config_from_dict
+from rl.config import plan_run, training_config_from_dict
+from rl.storage import ACTIVE, RESULTS, ROOT, RUNS, create_run, process_alive, read_json, write_json
 from rl.tuning import SEARCHES, TEST_SEEDS, Search, rank, sample_trials
 
-PROJECT = Path(__file__).resolve().parents[1]   # workers run from here, whatever ROOT is
 STALE_SECONDS = 15 * 60   # a "training" run without a process id, unchanged this long, is dead
 OWNER = "owner_pid"       # file in a run directory: the tune worker process that will train it
 
 
 def existing_runs() -> list[dict]:
+    """Every saved run with its configuration in the current format, for matching against planned runs."""
     runs = []
     for path in RUNS.glob("*/config.json"):
         try:
             manifest, state = read_json(path), read_json(path.parent / "status.json")
         except (OSError, ValueError):
             continue
-        environment = manifest.get("environment")
-        runs.append({"directory": path.parent, "training": manifest.get("training"),
-                     # Compared with planned arenas, so drop fields the config no longer has.
-                     "environment": asdict(env_config_from_dict(environment)) if environment else None,
+        try:   # in the current format, so fields that no longer exist do not prevent a match
+            training = asdict(training_config_from_dict(manifest["training"]))
+            environment = asdict(env_config_from_dict(manifest["environment"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        runs.append({"directory": path.parent, "training": training, "environment": environment,
                      "status": "interrupted" if abandoned(path.parent, state) else state["status"],
                      "evaluation": state.get("evaluation")})
     return runs
@@ -67,7 +69,7 @@ def plan(search: Search, seeds, steps: int) -> list[dict]:
     for trial, overrides in enumerate(sample_trials(search)):
         for agent in search.agents:
             for seed in seeds:
-                settings, arena = plan_run(agent, seed, steps, overrides=overrides, environment=search.environment)
+                settings, arena = plan_run(agent, seed, steps, overrides=overrides)
                 planned.append({"trial": trial, "agent": agent, "seed": seed, "overrides": overrides,
                                 "settings": settings, "arena": arena})
     return planned
@@ -85,6 +87,7 @@ def match(planned: dict, runs: list[dict]) -> dict | None:
 
 
 def launch(search: Search, planned: list[dict], label: str, workers: int) -> None:
+    """Create the planned runs that do not exist yet and train them in ``workers`` parallel processes."""
     runs = existing_runs()
     todo, done, elsewhere = [], 0, 0
     for item in planned:
@@ -98,8 +101,7 @@ def launch(search: Search, planned: list[dict], label: str, workers: int) -> Non
     print(f"{len(planned)} runs planned: {done} already completed, {elsewhere} queued or training elsewhere, "
           f"{len(todo)} to train now.")
     if elsewhere:
-        print("  (Runs queued or training elsewhere are left to their own process. If that process is gone, "
-              "archive them with experiments.runs and start this again.)")
+        print("  (Runs queued or training elsewhere are left to their own process.)")
     if not todo:
         return
     directories = [create_run(item["settings"], item["arena"], experiment=label, overrides=item["overrides"],
@@ -113,8 +115,8 @@ def launch(search: Search, planned: list[dict], label: str, workers: int) -> Non
     for index in range(workers):
         batch = directories[index::workers]
         log = (logs / f"{label}_worker{index}.log").open("w", encoding="utf-8")
-        process = subprocess.Popen([sys.executable, "-m", "experiments.train_ppo", "--run-dir", *map(str, batch)],
-                                   cwd=PROJECT, stdout=log, stderr=subprocess.STDOUT)
+        process = subprocess.Popen([sys.executable, "-m", "experiments.train", "--run-dir", *map(str, batch)],
+                                   cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         for directory in batch:   # a separate file: status.json belongs to the worker once it starts
             (directory / OWNER).write_text(str(process.pid))
         processes.append((process, log))
@@ -144,10 +146,12 @@ def scores(search: Search) -> tuple[dict, dict]:
 
 
 def describe_trial(overrides: dict) -> str:
+    """A trial's settings as text, e.g. "learning_rate=0.001, ent_coef=0.02"."""
     return ", ".join(f"{k}={v:g}" for k, v in overrides.items()) or "defaults"
 
 
 def select(search: Search) -> dict | None:
+    """Rank the trials, write ranking.md and ranking.json, and return the winner (None if unfinished)."""
     trials = sample_trials(search)
     table, poison = scores(search)
     ranked = rank(table, search)
@@ -178,7 +182,7 @@ def select(search: Search) -> dict | None:
     else:
         lines.append(f"Not finished: {len(ranked) - len(complete)} of {len(ranked)} trials incomplete.")
     text = "\n".join(lines) + "\n"
-    out = ROOT / "data" / "results" / search.label
+    out = RESULTS / search.label
     out.mkdir(parents=True, exist_ok=True)
     (out / "ranking.md").write_text(text, encoding="utf-8")
     write_json(out / "ranking.json", {"search": search.name, "agents": list(search.agents),
@@ -225,8 +229,7 @@ def main() -> None:
         planned = []
         for agent in search.agents:
             for seed in TEST_SEEDS:
-                settings, arena = plan_run(agent, seed, search.final_steps, overrides=winner["overrides"],
-                                           environment=search.environment)
+                settings, arena = plan_run(agent, seed, search.final_steps, overrides=winner["overrides"])
                 planned.append({"trial": winner["trial"], "agent": agent, "seed": seed,
                                 "overrides": winner["overrides"], "settings": settings, "arena": arena})
         label = f"{search.label}_confirm"

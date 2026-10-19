@@ -7,9 +7,8 @@
 Two checks per completed run:
 
 * evaluation: reload the saved model.zip and replay its held-out test episodes
-  with the greedy, sampled and random policies, seeded exactly as in
-  rl/ppo_training.py:train_run. Every episode's steps, reward and outcome must
-  equal the one recorded in the run's evaluation.json.
+  (greedy, sampled and random) with rl.evaluation. Every episode's steps, reward
+  and outcome must equal the one recorded in the run's evaluation.json.
 * training: rebuild the model from the run's config.json and train it from
   scratch for the first ``--train-steps`` steps (the full budget is kept, so
   learning-rate and exploration schedules are unchanged). Every training
@@ -26,68 +25,24 @@ import sys
 import time
 from dataclasses import replace
 
-import numpy as np
-
-from config import FruitEnvConfig, env_config_from_dict
-from experiments.runs import load_runs
-from rl.experiment_store import read_json
-from rl.ppo_training import (EVALUATION_POLICIES, TrainingConfig, algorithm_class, build_model,
-                             evaluation_seed)
+from environment import env_config_from_dict
+from rl.config import training_config_from_dict
+from rl.evaluation import RUN_POLICIES, evaluate_model
+from rl.models import build_model, load_model
+from rl.storage import load_runs, read_json
 
 REPORT_EXPERIMENTS = ("final_r2", "tune_ppo_mlp_confirm", "tune_dqn_mlp_confirm", "tune_connectome_confirm")
 EPISODE_KEYS = ("policy", "seed", "reward", "steps", "success", "poisoned")
 TRAINING_KEYS = ("timesteps", "reward", "steps", "success", "poisoned")
 
 
-def manifest_of(directory) -> tuple[TrainingConfig, FruitEnvConfig]:
-    manifest = read_json(directory / "config.json")
-    return TrainingConfig(**manifest["training"]), env_config_from_dict(manifest["environment"])
-
-
-def replay_evaluation(directory, settings: TrainingConfig, env_config: FruitEnvConfig, episodes: int) -> list[dict]:
-    """The first ``episodes`` held-out episodes of every evaluation policy, as train_run plays them."""
-    import torch
-    from environment import FruitEnv
-
-    model = algorithm_class(settings.agent).load(str(directory / "model.zip"), device="cpu")
-    env = FruitEnv(env_config)
-    results = []
-    try:
-        for index in range(episodes):
-            eval_seed = evaluation_seed(settings.seed, index)
-            for label in EVALUATION_POLICIES:
-                obs, _ = env.reset(seed=eval_seed)
-                rng = np.random.default_rng(eval_seed + 1)
-                torch.manual_seed(eval_seed + 2)
-                np.random.seed(eval_seed + 2)
-                model.action_space.seed(eval_seed + 2)
-                reward_sum = 0.0
-                for step in range(1, env_config.max_steps + 1):
-                    if label == "ppo":
-                        action, _ = model.predict(obs, deterministic=True)
-                    elif label == "ppo_stochastic":
-                        action, _ = model.predict(obs, deterministic=False)
-                    else:
-                        action = rng.integers(3)
-                    obs, reward, terminated, truncated, info = env.step(int(action))
-                    reward_sum += reward
-                    if terminated or truncated:
-                        break
-                results.append({"policy": label, "seed": eval_seed, "reward": reward_sum, "steps": step,
-                                "success": bool(info["target_reached"]), "poisoned": bool(info["poisoned"])})
-    finally:
-        env.close()
-    return results
-
-
-def replay_training(settings: TrainingConfig, env_config: FruitEnvConfig, steps: int) -> list[dict]:
-    """Training episodes completed in the first ``steps`` steps, with train_run's model and environment."""
+def replay_training(settings, env_config, steps: int) -> list[dict]:
+    """Training episodes completed in the first ``steps`` steps, built exactly as rl.training builds them."""
     from stable_baselines3.common.callbacks import BaseCallback
     from stable_baselines3.common.monitor import Monitor
     from environment import FruitEnv
 
-    env = Monitor(FruitEnv(replace(env_config, seed=settings.seed)),
-                  info_keywords=("target_reached", "poisoned"))
+    env = Monitor(FruitEnv(replace(env_config, seed=settings.seed)), info_keywords=("target_reached", "poisoned"))
     model = build_model(env, settings)
     rows = []
 
@@ -135,7 +90,7 @@ def main() -> None:
     args = parser.parse_args()
 
     import torch
-    torch.set_num_threads(1)   # as in train_run: results are only bitwise stable single-threaded
+    torch.set_num_threads(1)   # as in rl.training: results are only bitwise stable single-threaded
 
     runs = [r for r in load_runs() if r["experiment"] in args.experiments and r["status"] == "completed"
             and (args.agent is None or r["agent"] == args.agent)]
@@ -144,13 +99,14 @@ def main() -> None:
     failures = 0
     for run in runs:
         directory, started = run["directory"], time.monotonic()
-        settings, env_config = manifest_of(directory)
-        recorded = read_json(directory / "evaluation.json")["episodes"]
+        manifest = read_json(directory / "config.json")
+        settings = training_config_from_dict(manifest["training"])
+        env_config = env_config_from_dict(manifest["environment"])
         episodes = min(args.episodes or settings.evaluation_episodes, settings.evaluation_episodes)
-        expected = recorded[:episodes * len(EVALUATION_POLICIES)]
+        expected = read_json(directory / "evaluation.json")["episodes"][:episodes * len(RUN_POLICIES)]
+        model = load_model(directory / "model.zip", settings.agent)
         problems = []
-        problem = first_difference(expected, replay_evaluation(directory, settings, env_config, episodes),
-                                   EPISODE_KEYS)
+        problem = first_difference(expected, evaluate_model(model, env_config, settings.seed, episodes), EPISODE_KEYS)
         if problem:
             problems.append(f"evaluation {problem}")
         if args.train_steps:
@@ -164,7 +120,7 @@ def main() -> None:
         for problem in problems:
             print(f"     {problem}", flush=True)
     print(f"\n{len(runs) - failures}/{len(runs)} runs reproduced "
-          f"({episodes if args.episodes else 'all'} test episodes, {args.train_steps:,} training steps).")
+          f"({args.episodes or 'all'} test episodes, {args.train_steps:,} training steps).")
     if failures:
         sys.exit(1)
 

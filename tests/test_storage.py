@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from rl import experiment_store as store
+from rl import storage as store
 
 
 def test_write_json_retries_transient_permission_errors(tmp_path, monkeypatch):
@@ -30,5 +30,5 @@ def test_write_json_gives_up_and_cleans_up(tmp_path, monkeypatch):
     monkeypatch.setattr(store.os, "replace", locked)
     monkeypatch.setattr(store.time, "sleep", lambda seconds: None)
     with pytest.raises(PermissionError):
-        store.write_json(tmp_path / "status.json", {"status": "training"}, attempts=3)
+        store.write_json(tmp_path / "status.json", {"status": "training"})
     assert not list(tmp_path.glob("*.tmp"))

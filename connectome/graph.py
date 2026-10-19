@@ -1,12 +1,13 @@
-"""Graph specifications for connectome-constrained policies.
+"""The biological and shuffled antennal-lobe graphs used by the connectome actor.
 
-A ``GraphSpec`` is plain numpy data (edge list, signs, input and readout nodes),
-so it can be stored inside SB3 checkpoints and replayed without the raw tables.
+A ``GraphSpec`` is plain numpy data (edge list, signs, input and readout
+neurons). It is stored inside SB3 checkpoints by its import path
+(``connectome.graph.GraphSpec``), so the class and its fields must not change.
 
-Shared input rule for every connectome agent: the environment's left log-odor
-reading drives all left ORNs and the right reading all right ORNs, each ORN with
-its own learned sensitivity. Readout: all uniglomerular and multiglomerular
-projection neurons (the antennal lobe's outputs to the brain).
+Neurons: the 140 core neurons of both lobes (42 ORNs, 42 uPNs, 28 mPNs, 28 LNs)
+with their 3,124 connections. Input: receptor channel r of a side drives that
+side's ORN expressing receptor r. Readout: the 70 projection neurons (uPNs and
+mPNs), the antennal lobe's outputs to the rest of the brain.
 """
 from __future__ import annotations
 
@@ -52,12 +53,8 @@ class GraphSpec:
 
 
 def orns_by_receptor(names, classes, side: str) -> np.ndarray:
-    """ORN node indices of one side, ordered like `environment.receptors.RECEPTOR_TYPES`.
-
-    With receptor-channel observations, channel r drives exactly the ORN expressing
-    receptor r (each larval ORN expresses one receptor type). With the original two
-    odor values every ORN of a side gets the same reading, so the order is irrelevant.
-    """
+    """ORN node indices of one side, ordered like ``environment.receptors.RECEPTOR_TYPES``,
+    so observation channel r drives the ORN expressing receptor r (one receptor per larval ORN)."""
     from connectome.berck2016 import side_of
     from environment.receptors import RECEPTOR_TYPES
 
@@ -69,6 +66,7 @@ def orns_by_receptor(names, classes, side: str) -> np.ndarray:
 
 
 def bio_graph(data_dir=None) -> GraphSpec:
+    """The real wiring: every connection between core neurons, weighted by synapse count."""
     from connectome.berck2016 import DATA_DIR, load_circuit, sign
 
     circuit = load_circuit(data_dir=data_dir or DATA_DIR)
@@ -88,6 +86,7 @@ def bio_graph(data_dir=None) -> GraphSpec:
 
 
 def build_graph(kind: str, seed: int = 0, data_dir=None) -> GraphSpec:
+    """``"bio"``: the real graph; ``"random"``: its degree-preserving shuffle with this seed."""
     from connectome.randomize import randomize_connectome
 
     graph = bio_graph(data_dir)

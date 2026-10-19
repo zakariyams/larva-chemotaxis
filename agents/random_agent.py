@@ -1,41 +1,20 @@
-"""Non-learning agent used to validate environment integration."""
-
+"""The random agent: the lower-bound baseline (report Table 2)."""
 from __future__ import annotations
 
-from pathlib import Path
-
-from gymnasium import spaces
+import numpy as np
 
 from agents.base_agent import BaseAgent, Observation
 
 
 class RandomAgent(BaseAgent):
-    """Sample valid actions from a Gymnasium action space."""
+    """Uniformly random actions, ignoring the observation."""
 
-    def __init__(self, action_space: spaces.Space[int], seed: int | None = None) -> None:
-        self.action_space = action_space
-        self.action_space.seed(seed)
+    def __init__(self) -> None:
+        self._rng = np.random.default_rng()
+
+    def reset(self, seed: int) -> None:
+        # Offset from the episode seed so the agent's draws are independent of the arena's.
+        self._rng = np.random.default_rng(seed + 1)
 
     def act(self, observation: Observation) -> int:
-        del observation
-        return int(self.action_space.sample())
-
-    def observe(
-        self,
-        observation: Observation,
-        action: int,
-        reward: float,
-        next_observation: Observation,
-        done: bool,
-    ) -> None:
-        del observation, action, reward, next_observation, done
-
-    def reset(self) -> None:
-        pass
-
-    def save(self, path: str | Path) -> None:
-        raise NotImplementedError("RandomAgent has no learned state to save.")
-
-    def load(self, path: str | Path) -> None:
-        raise NotImplementedError("RandomAgent has no learned state to load.")
-
+        return int(self._rng.integers(3))

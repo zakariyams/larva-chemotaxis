@@ -4,10 +4,9 @@
     .venv\\Scripts\\python.exe -m experiments.figures tuning         # random-search score vs learning rate
 
 trajectories: replays held-out test episodes of one test seed for every agent of
-an experiment (default final_r2) and both hand-coded rules. Trained agents use
-the evaluation's own seeding (rl/ppo_training.py: torch, NumPy and action-space
-generators reseeded with evaluation_seed + 2), so every path is exactly an
-episode that was scored; the script checks each outcome against the run's
+an experiment (default final_r2) and both hand-coded rules. Episodes are played
+by rl/evaluation.run_episode, the function that scored them, so every path is
+exactly a scored episode; the script checks each outcome against the run's
 evaluation.json. No episodes are picked by eye: the figure shows the seed's
 first ``--episodes`` test episodes.
 
@@ -24,97 +23,59 @@ import argparse
 import numpy as np
 
 from experiments.results import AGENT_NAMES, AGENT_STYLE, GRID, INK, INK_2, SURFACE, style_axes
-from rl.experiment_store import ROOT, read_json
+from rl.evaluation import RANDOM, SAMPLED
+from rl.storage import RESULTS, load_runs, read_json
 
-OUT = ROOT / "data" / "results" / "figures"
+OUT = RESULTS / "figures"
 RULE_COLOR = "#8a8984"   # neutral gray for the hand-coded references
 
 
 # ---------------------------------------------------------------- trajectories
 
-def play(env, act, seed: int, reseed=None) -> dict:
-    """One episode from reset(seed); returns the path and its outcome."""
-    obs, _ = env.reset(seed=seed)
-    if reseed:
-        reseed()
-    state = env.unwrapped.debug_state()
-    path = [state["agent_position"]]
-    fruit, poison = state["fruit_position"], state["poison_position"]
-    for step in range(1, env.config.max_steps + 1):
-        obs, _, terminated, truncated, info = env.step(int(act(obs)))
-        path.append(env.unwrapped.debug_state()["agent_position"])
-        if terminated or truncated:
-            break
-    outcome = "fruit" if info["target_reached"] else "poison" if info.get("poisoned") else "timeout"
-    return {"path": np.array(path), "fruit": fruit, "poison": poison, "outcome": outcome, "steps": step}
-
-
-def trajectory_players(experiment: str, seed: int):
-    """(label, color, linestyle, make-player) for both rules and each agent's run at this seed."""
-    import torch
-    from agents.odor_follow_agent import InformedFollowAgent, OdorFollowAgent
-    from agents.ppo_agent import PPOAgent
-    from experiments.runs import load_runs
+def trajectory_agents(experiment: str, seed: int):
+    """The arena of ``experiment`` at this seed, and (label, color, linestyle, agent, run) per column:
+    both rules, then each learned agent's default-setting run with sampled actions."""
+    from agents import InformedFollowAgent, OdorFollowAgent, TrainedAgent
+    from environment import FruitEnv, env_config_from_dict
 
     runs = {r["agent"]: r for r in load_runs() if r["experiment"] == experiment and r["seed"] == seed
             and r["status"] == "completed" and not read_json(r["directory"] / "config.json").get("overrides")}
     if not runs:
         raise SystemExit(f"No completed default-setting runs in {experiment!r} for seed {seed}.")
-    environment = read_json(next(iter(runs.values()))["directory"] / "config.json")["environment"]
-
-    def rule(informed: bool):
-        def make(env, eval_seed):
-            agent = InformedFollowAgent.for_env(env) if informed else OdorFollowAgent()
-            agent.reset()
-            return agent.act, None
-        return make
-
-    def trained(run):
-        loader = PPOAgent()
-        loader.load(run["directory"] / "model.zip", agent=run["agent"])
-        model = loader.model
-
-        def make(env, eval_seed):
-            def reseed():   # identical to the sampled-action evaluation in train_run
-                torch.manual_seed(eval_seed + 2)
-                np.random.seed(eval_seed + 2)
-                model.action_space.seed(eval_seed + 2)
-            return (lambda obs: model.predict(obs, deterministic=False)[0]), reseed
-        return make
-
-    players = [("Odor rule", RULE_COLOR, (0, (4, 2)), rule(False), None),
-               ("Informed rule", RULE_COLOR, "-", rule(True), None)]
+    config = env_config_from_dict(read_json(next(iter(runs.values()))["directory"] / "config.json")["environment"])
+    columns = [("Odor rule", RULE_COLOR, (0, (4, 2)), OdorFollowAgent(), None),
+               ("Informed rule", RULE_COLOR, "-", InformedFollowAgent.for_env(FruitEnv(config)), None)]
     for agent in AGENT_NAMES:
         if agent in runs:
             color, dash = AGENT_STYLE[agent]
-            players.append((AGENT_NAMES[agent], color, dash, trained(runs[agent]), runs[agent]))
-    return environment, players
+            trained = TrainedAgent.load(runs[agent]["directory"] / "model.zip", agent, deterministic=False)
+            columns.append((AGENT_NAMES[agent], color, dash, trained, runs[agent]))
+    return config, columns
 
 
 def trajectories(experiment: str, seed: int, count: int) -> None:
+    """Report Figure 3: the first ``count`` test episodes of one seed for every agent."""
     import matplotlib.pyplot as plt
     from matplotlib.patches import Circle
-    from config import env_config_from_dict
     from environment import FruitEnv
-    from rl.ppo_training import evaluation_seed
+    from rl.evaluation import evaluation_seed, run_episode
 
-    environment, players = trajectory_players(experiment, seed)
-    env = FruitEnv(env_config_from_dict(environment))
-    episodes = read_json(next(p[4] for p in players if p[4])["directory"] / "evaluation.json")["summary"]["random"]["episodes"]
-
-    chosen = range(min(count, episodes))   # the first test episodes: no selection by outcome
+    config, players = trajectory_agents(experiment, seed)
+    env = FruitEnv(config)
+    first_run = next(p[4] for p in players if p[4])
+    episodes = read_json(first_run["directory"] / "evaluation.json")["summary"][RANDOM]["episodes"]
 
     results = []
-    for index in chosen:
+    for index in range(min(count, episodes)):   # the first test episodes: no selection by outcome
         eval_seed = evaluation_seed(seed, index)
         row = []
-        for label, color, dash, make, run in players:
-            act, reseed = make(env, eval_seed)
-            result = play(env, act, eval_seed, reseed)
-            if run is not None:   # the replay must be the scored episode
-                recorded = [e for e in read_json(run["directory"] / "evaluation.json")["episodes"]
-                            if e["policy"] == "ppo_stochastic" and e["seed"] == eval_seed][0]
-                assert recorded["steps"] == result["steps"] and recorded["success"] == (result["outcome"] == "fruit"), \
+        for label, _, _, agent, run in players:
+            result = run_episode(env, agent, eval_seed, trace=True)
+            result["outcome"] = "fruit" if result["success"] else "poison" if result["poisoned"] else "timeout"
+            if run is not None:   # the replay must be exactly the scored episode
+                recorded = next(e for e in read_json(run["directory"] / "evaluation.json")["episodes"]
+                                if e["policy"] == SAMPLED and e["seed"] == eval_seed)
+                assert (recorded["steps"], recorded["success"]) == (result["steps"], result["success"]), \
                     f"{label}: replay differs from the evaluation of episode {index}"
             row.append(result)
         results.append((index, row))
@@ -124,7 +85,7 @@ def trajectories(experiment: str, seed: int, count: int) -> None:
     fig, axes = plt.subplots(len(results), columns, figsize=(2.05 * columns, 2.35 * len(results) + 0.7),
                              squeeze=False)
     fig.patch.set_facecolor(SURFACE)
-    width, height, radius = environment["arena_width"], environment["arena_height"], environment["fruit_radius"]
+    width, height, radius = config.arena_width, config.arena_height, config.fruit_radius
     for r, (index, row) in enumerate(results):
         for c, ((label, color, dash, _, _), result) in enumerate(zip(players, row)):
             ax = axes[r][c]
@@ -172,9 +133,10 @@ def trajectories(experiment: str, seed: int, count: int) -> None:
 # ---------------------------------------------------------------- tuning
 
 def tuning() -> None:
+    """Report Figure 2: validation fruit rate against learning rate for each random search."""
     import matplotlib.pyplot as plt
     from experiments import tune
-    from rl.ppo_training import TrainingConfig
+    from rl.config import TrainingConfig
     from rl.tuning import SEARCHES, sample_trials
 
     panels = [("ppo_mlp", "learning_rate", "PPO · MLP"), ("connectome", "learning_rate", "PPO · Bio and Random"),
@@ -186,7 +148,7 @@ def tuning() -> None:
         search = SEARCHES[name]
         trials = sample_trials(search)
         table, _ = tune.scores(search)
-        ranking = read_json(ROOT / "data" / "results" / search.label / "ranking.json")
+        ranking = read_json(RESULTS / search.label / "ranking.json")
         style_axes(ax)
         ax.set_xscale("log")
         offsets = {agent: shift for agent, shift in zip(search.agents, (0.96, 1.04) if len(search.agents) > 1 else (1,))}

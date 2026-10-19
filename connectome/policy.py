@@ -1,39 +1,36 @@
-"""Connectome-constrained actor for Stable-Baselines3 PPO.
+"""Connectome actor for Stable-Baselines3 PPO (report section 4.3).
 
-Only the actor differs between agents; the critic is the same 64x64 Tanh MLP as
-the MLP baseline, and the shared log-odor sensory stage feeds both.
+Saved checkpoints refer to ``connectome.policy.ConnectomePolicy`` by this import
+path and store its constructor arguments, so neither may change.
 
-Actor dynamics (no memory between environment steps):
-    u      = ORN drive: gain_i * log_odor(side of i) + bias_i on ORN nodes, 0 elsewhere
-             (with receptor channels: log of ORN i's own receptor channel on its side)
+Only the actor differs between agents: the critic is the same 64x64 Tanh MLP as
+in PPO-MLP, and both read the shared log-odor sensory stage (rl/sensory.py).
+
+Actor dynamics, with no memory between environment steps:
+
+    u      = gain_i * x_i + bias_i on ORN i, 0 on other neurons, where x_i is the
+             log-odor reading of ORN i's receptor channel on its side of the head
     r_0    = 0
     r_k+1  = softplus(r_k @ W + u + b)        for k = 0 .. settle_steps-1
-    latent = norm(r_K[readout])               -> SB3 action_net (linear) -> 3 action logits
+    latent = layer_norm(r_K[readout])          -> SB3 action layer (linear) -> 3 action logits
 
-W exists only on the graph's edges. For neurons with a known sign, an edge's
-weight is sign * exp(theta) (Dale's law: it can grow or shrink but never flip);
-for neurons with an unknown sign the weight is unconstrained. Edge weights start
-at each edge's share of its target's synaptic input, so every neuron's input
-weights initially sum to one. Activity is reset every step, so the network has
-no memory, matching the memoryless MLP baseline.
+W is non-zero only on the graph's edges. A neuron with a known transmitter keeps
+its sign (Dale's law): its outgoing weights are sign * exp(theta), so training can
+scale them but never flip them. Edges of neurons with an unknown sign are
+unconstrained. Each edge starts at its share of the target neuron's synaptic
+input, so every neuron's input weights initially sum to one.
 
-Readout normalization (``readout_norm``, on for new runs): ``norm`` standardizes
-the 70 readout PNs of each sample to zero mean and unit variance, with no
-learned parameters. Without it the policy could not learn to steer: the PNs do
-carry the left/right signal, but it was ~20x smaller than in the MLP's hidden
-layer, while overall odor strength (distance), shared by all PNs, was ~100x
-larger. Removing the shared component and rescaling leaves the pattern across
-PNs, which carries both bearing (left vs right PNs) and odor identity (which
-glomeruli respond). It plays the role of the antennal lobe's divisive gain
-control of PN output (Olsen, Bhandawat & Wilson 2010) and is applied identically
-to the biological and shuffled graphs, after the circuit, so wiring remains the
-only difference. Checkpoints saved before it existed load with it off.
+Readout normalization standardizes the 70 projection neurons of each sample to
+zero mean and unit variance (no learned parameters). Without it the policy did
+not learn to steer: overall odor strength, shared by all PNs, was about 100x
+larger than the left/right pattern across them. It plays the role of the
+antennal lobe's divisive gain control of PN output (Olsen, Bhandawat & Wilson
+2010) and is applied identically to the biological and shuffled graphs, so
+wiring remains the only difference between them.
 
-Softplus keeps firing rates non-negative without permanently silent units: with
-ReLU, 20 of the 70 readout PNs of the biological graph were silent across the
-default arena at initialisation and could never learn. Input gain 1 and bias 8
-keep ORN drive positive for log-odor values down to about -8 (14 units away at
-the default decay); both are learned per ORN.
+Softplus keeps firing rates non-negative without permanently silent units (with
+ReLU, 20 of the 70 PNs were silent at initialization). The initial ORN gain 1 and
+bias 8 keep ORN drive positive down to log-odor -8; both are learned per ORN.
 """
 from __future__ import annotations
 
@@ -44,8 +41,10 @@ from stable_baselines3.common.policies import ActorCriticPolicy
 
 
 class ConnectomeNet(nn.Module):
+    """The antennal-lobe circuit as a rate network; returns the readout PN activity."""
+
     def __init__(self, graph, settle_steps: int = 4, input_gain: float = 1.0, input_bias: float = 8.0,
-                 readout_norm: bool = False):
+                 readout_norm: bool = True):
         super().__init__()
         self.n, self.settle_steps, self.readout_norm = graph.n, int(settle_steps), bool(readout_norm)
         magnitudes = graph.init_magnitudes()
@@ -75,17 +74,12 @@ class ConnectomeNet(nn.Module):
         return W.index_put((self.pre, self.post), self.edge_weights())
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
-        """features: (batch, 2) = [log odor left, log odor right], or (batch, 2R) receptor
-        channels [left r=0..R-1, right r=0..R-1] with channel r driving the ORN of receptor r."""
+        """features: (batch, 42) log-odor channels [left r=0..20, right r=0..20]; channel r of a
+        side drives the ORN expressing receptor r on that side (orn_left/orn_right are in that order)."""
         batch = features.shape[0]
         orn_idx = torch.cat([self.orn_left, self.orn_right])
-        if features.shape[1] == 2:
-            side_input = torch.cat([features[:, :1].expand(-1, len(self.orn_left)),
-                                    features[:, 1:2].expand(-1, len(self.orn_right))], dim=1)
-        else:
-            side_input = features   # already in orn_left then orn_right order
         drive = torch.zeros(batch, self.n, device=features.device, dtype=features.dtype)
-        drive[:, orn_idx] = self.orn_gain * side_input + self.orn_bias
+        drive[:, orn_idx] = self.orn_gain * features + self.orn_bias
         W = self.weight_matrix()
         rate = torch.zeros_like(drive)
         for _ in range(self.settle_steps):
@@ -99,12 +93,11 @@ class ConnectomeNet(nn.Module):
 class ConnectomeActorCritic(nn.Module):
     """SB3 mlp_extractor replacement: connectome actor, standard MLP critic."""
 
-    def __init__(self, feature_dim: int, graph, settle_steps: int, readout_norm: bool = False):
+    def __init__(self, feature_dim: int, graph, settle_steps: int, readout_norm: bool = True):
         super().__init__()
         channels = len(graph.orn_left) + len(graph.orn_right)
-        if feature_dim not in (2, channels) or len(graph.orn_left) != len(graph.orn_right):
-            raise ValueError(f"Connectome agents expect two odor features (left, right) or one per ORN "
-                             f"({channels}); got {feature_dim}.")
+        if feature_dim != channels:
+            raise ValueError(f"Connectome agents expect one odor feature per ORN ({channels}); got {feature_dim}.")
         self.policy_net = ConnectomeNet(graph, settle_steps, readout_norm=readout_norm)
         self.value_net = nn.Sequential(nn.Linear(feature_dim, 64), nn.Tanh(), nn.Linear(64, 64), nn.Tanh())
         self.latent_dim_pi = self.policy_net.latent_dim
@@ -121,10 +114,10 @@ class ConnectomeActorCritic(nn.Module):
 
 
 class ConnectomePolicy(ActorCriticPolicy):
+    """PPO actor-critic policy whose actor is a ``ConnectomeNet`` on ``graph`` (a GraphSpec)."""
+
     def __init__(self, observation_space, action_space, lr_schedule, *, graph, settle_steps: int = 4,
-                 readout_norm: bool = False, **kwargs):
-        # readout_norm defaults to False so checkpoints saved before it existed keep their behavior;
-        # new runs pass TrainingConfig.readout_norm (True by default).
+                 readout_norm: bool = True, **kwargs):
         self.graph = graph
         self.settle_steps = settle_steps
         self.readout_norm = readout_norm
@@ -135,6 +128,7 @@ class ConnectomePolicy(ActorCriticPolicy):
                                                    readout_norm=self.readout_norm)
 
     def _get_constructor_parameters(self):
+        # Saved with the checkpoint, so loading rebuilds the same graph without the raw tables.
         data = super()._get_constructor_parameters()
         data.update(graph=self.graph, settle_steps=self.settle_steps, readout_norm=self.readout_norm)
         return data

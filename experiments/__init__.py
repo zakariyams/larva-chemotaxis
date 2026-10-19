@@ -1,2 +1,1 @@
-"""Executable experiments and environment validation scripts."""
-
+"""Command-line scripts: train, tune, analyse results, draw figures and verify reproduction."""

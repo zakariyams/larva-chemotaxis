@@ -1,18 +1,15 @@
-"""Hand-coded odor follower: the no-learning baseline a trained policy must beat."""
+"""The two hand-coded rule agents (report section 4.4): odor rule and informed rule."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import numpy as np
 
 from agents.base_agent import BaseAgent, Observation
-
-FORWARD, TURN_LEFT, TURN_RIGHT = 0, 1, 2
+from environment.fruit_env import FORWARD, TURN_LEFT, TURN_RIGHT
 
 
 class OdorFollowAgent(BaseAgent):
-    """Steer toward the stronger antenna; turn when walking forward lost odor.
+    """Odor rule: steer toward the stronger side; turn when walking forward lost odor.
 
     Two classic insect reflexes, no parameters learned:
 
@@ -23,18 +20,25 @@ class OdorFollowAgent(BaseAgent):
       heading away from the source (where both antennas read almost the same),
       so turn toward the stronger side until the odor rises again.
 
-    Reads only the odor observation, exactly like the trained agents.
+    It sums all receptor channels of a side, so it cannot tell the fruit from the
+    poison and heads for whichever smell is stronger. It reads only the
+    observation, exactly like the trained agents.
 
-    On the default arena the balance is about ``tanh(decay * offset * sin(bearing))``,
-    so one 15-degree turn moves it by up to ~0.02. A smaller deadband makes the
-    fly wobble left/right forever without walking; 0.02 is the step size itself.
+    The balance is about ``tanh(decay * offset * sin(bearing))``, so one 15-degree
+    turn moves it by up to ~0.02. A smaller deadband makes the fly wobble left and
+    right without walking; 0.02 is that step size.
     """
 
     def __init__(self, deadband: float = 0.02) -> None:
         if deadband < 0:
             raise ValueError("deadband cannot be negative.")
         self.deadband = deadband
-        self.reset()
+        self.reset(0)
+
+    def reset(self, seed: int) -> None:
+        del seed  # the rule is deterministic
+        self._last_action: int | None = None
+        self._last_total: float | None = None
 
     def act(self, observation: Observation) -> int:
         left, right = self.side_signals(observation)
@@ -50,34 +54,19 @@ class OdorFollowAgent(BaseAgent):
         return action
 
     def side_signals(self, observation: Observation) -> tuple[float, float]:
-        """One odor value per side. Receptor channels ([left..., right...]) are summed:
-        this rule cannot tell odors apart, so with a poison it heads for the stronger smell."""
+        """One odor value per side: the sum of its receptor channels ([left..., right...])."""
         half = len(observation) // 2
         return float(np.sum(observation[:half])), float(np.sum(observation[half:]))
 
-    def observe(self, observation, action, reward, next_observation, done) -> None:
-        pass
-
-    def reset(self) -> None:
-        self._last_action: int | None = None
-        self._last_total: float | None = None
-
-    def save(self, path: str | Path) -> None:
-        raise NotImplementedError("OdorFollowAgent is hand-coded; it has no learned state to save.")
-
-    def load(self, path: str | Path) -> None:
-        raise NotImplementedError("OdorFollowAgent is hand-coded; it has no learned state to load.")
-
 
 class InformedFollowAgent(OdorFollowAgent):
-    """The same rule, told what the learner must discover: which odor is the fruit.
+    """Informed rule: the same rule, told what the learners must discover, which odor is the fruit.
 
     Given the fruit and poison receptor profiles, each side's channels are a linear
     mix ``c_fruit * fruit + c_poison * poison`` (environment/odor.py, before
     saturation), so a least-squares fit recovers the fruit's concentration and the
-    rule follows that alone. Any two distinct profiles separate exactly, so this
-    reaches the privileged oracle at every odor similarity. It is the reference for
-    "a designer who knows the answer"; a trained agent only gets the reward.
+    rule follows that alone. It shows what a designer who knows the answer can
+    build; a trained agent only gets the reward.
     """
 
     def __init__(self, fruit_profile, other_profiles=(), deadband: float = 0.02) -> None:
@@ -96,9 +85,7 @@ class InformedFollowAgent(OdorFollowAgent):
 
     @classmethod
     def for_env(cls, env, deadband: float = 0.02) -> "InformedFollowAgent":
-        """Built from a FruitEnv with receptor channels (its fixed fruit/poison profiles)."""
-        env = getattr(env, "unwrapped", env)
-        if env.fruit_profile is None:
-            raise ValueError("The informed rule needs receptor channels.")
+        """Built from a FruitEnv's fixed fruit and poison profiles."""
+        env = env.unwrapped
         others = [env.poison_profile] if env.config.poison_enabled else []
         return cls(env.fruit_profile, others, deadband)

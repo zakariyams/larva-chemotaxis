@@ -15,6 +15,7 @@ import numpy as np
 
 
 def randomize_connectome(graph, seed: int = 0, swaps_per_edge: int = 10):
+    """A shuffled copy of ``graph`` after ``swaps_per_edge`` successful swaps per movable edge."""
     rng = np.random.default_rng(seed)
     pre, post, syn = graph.pre.copy(), graph.post.copy(), graph.synapses.copy()
     movable = np.flatnonzero(pre != post)
@@ -29,7 +30,7 @@ def randomize_connectome(graph, seed: int = 0, swaps_per_edge: int = 10):
             continue
         edges -= {(a, b), (c, d)}
         edges |= {(a, d), (c, b)}
-        post[i], post[j] = d, b   # sources (and their synapse counts) stay put
+        post[i], post[j] = d, b   # swap targets; sources and their synapse counts stay put
         done += 1
     if done < target:
         raise RuntimeError(f"Only {done} of {target} swaps succeeded; graph too constrained.")

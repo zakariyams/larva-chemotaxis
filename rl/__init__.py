@@ -1,6 +1,1 @@
-"""Agent/environment orchestration independent of policy architecture."""
-
-from rl.trainer import EpisodeResult, EpisodeRunner
-
-__all__ = ["EpisodeResult", "EpisodeRunner"]
-
+"""Learning: training configuration, models, the log-odor sensory stage, training, evaluation, tuning and run storage."""

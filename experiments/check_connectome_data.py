@@ -1,6 +1,6 @@
 """Validate the Berck et al. (2016) larval antennal-lobe tables against the paper.
 
-    .venv\\Scripts\\python.exe -m experiments.inspect_berck2016
+    .venv\\Scripts\\python.exe -m experiments.check_connectome_data
 """
 from collections import Counter
 import re

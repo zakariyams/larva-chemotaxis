@@ -3,7 +3,8 @@ from dataclasses import replace
 
 import pytest
 
-from rl.experiment_store import read_json, write_json
+from rl import storage
+from rl.storage import create_run, read_json, write_json
 from rl.tuning import SEARCHES, rank, round_sig, sample_trials
 
 
@@ -33,18 +34,17 @@ def test_ranking_is_joint_and_the_default_wins_ties():
 
 
 def test_existing_runs_are_reused_and_selection_reads_them(tmp_path, monkeypatch):
-    import experiments.train_ppo as train_ppo
     import experiments.tune as tune
 
-    monkeypatch.setattr(train_ppo, "RUNS", tmp_path)
+    monkeypatch.setattr(storage, "RUNS", tmp_path)
     monkeypatch.setattr(tune, "RUNS", tmp_path)
-    monkeypatch.setattr(tune, "ROOT", tmp_path)
+    monkeypatch.setattr(tune, "RESULTS", tmp_path / "results")
     search = replace(SEARCHES["ppo_mlp"], name="test", trials=1, seeds=(0,), tuning_steps=2048)
     planned = tune.plan(search, search.seeds, search.tuning_steps)
     assert len(planned) == 2 and tune.match(planned[0], tune.existing_runs()) is None
 
     # A run made by hand with the same configuration counts, whatever its label.
-    directory = train_ppo.create_run(planned[1]["settings"], planned[1]["arena"], experiment="by_hand")
+    directory = create_run(planned[1]["settings"], planned[1]["arena"], experiment="by_hand")
     assert tune.match(planned[1], tune.existing_runs())["status"] == "queued"
     state = read_json(directory / "status.json")
     state.update(status="completed", evaluation={"ppo_stochastic": {"success_rate": 0.7, "poison_rate": 0.1}})
@@ -52,18 +52,17 @@ def test_existing_runs_are_reused_and_selection_reads_them(tmp_path, monkeypatch
     table, _ = tune.scores(search)
     assert table == {0: {"ppo_mlp": []}, 1: {"ppo_mlp": [0.7]}}
     assert tune.select(search) is None                      # trial 0 still missing: no winner yet
-    assert (tmp_path / "data" / "results" / "tune_test" / "ranking.md").is_file()
+    assert (tmp_path / "results" / "tune_test" / "ranking.md").is_file()
 
 
 def test_runs_whose_owner_process_is_gone_count_as_interrupted(tmp_path, monkeypatch):
-    import experiments.train_ppo as train_ppo
     import experiments.tune as tune
 
-    monkeypatch.setattr(train_ppo, "RUNS", tmp_path)
+    monkeypatch.setattr(storage, "RUNS", tmp_path)
     monkeypatch.setattr(tune, "RUNS", tmp_path)
     search = replace(SEARCHES["ppo_mlp"], name="test", trials=0, seeds=(0,), tuning_steps=2048)
     item = tune.plan(search, search.seeds, search.tuning_steps)[0]
-    by_hand = train_ppo.create_run(item["settings"], item["arena"], experiment="by_hand")
+    by_hand = create_run(item["settings"], item["arena"], experiment="by_hand")
     assert tune.match(item, tune.existing_runs())["status"] == "queued"     # no owner: left alone
     (by_hand / tune.OWNER).write_text("4242")
     monkeypatch.setattr(tune, "process_alive", lambda pid: pid != 4242)
