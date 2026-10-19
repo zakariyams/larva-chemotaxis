@@ -13,7 +13,7 @@ class OdorFollowAgent(BaseAgent):
     * Tropotaxis (Braitenberg steering): if the relative left/right difference
       ``(L - R) / (L + R)`` exceeds ``deadband``, turn toward the stronger side,
       otherwise walk forward. The ratio is scale-free, so it works at any distance.
-    * Klinokinesis: if the last step was forward and total odor fell, the fly is
+    * If the last step was forward and total odor fell, the fly is
       heading away from the source (where both antennas read almost the same),
       so turn toward the stronger side until the odor rises again.
 
