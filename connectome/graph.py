@@ -10,10 +10,12 @@ side's ORN expressing receptor r. Readout: the 70 projection neurons (uPNs and
 mPNs), the antennal lobe's outputs to the rest of the brain.
 """
 from __future__ import annotations
-
 from dataclasses import dataclass
-
 import numpy as np
+from connectome.berck2016 import side_of, DATA_DIR, load_circuit, sign
+from connectome.randomize import randomize_connectome
+from environment.receptors import RECEPTOR_TYPES
+    
 
 CORE_CLASSES = ("ORN", "uPN", "mPN", "LN")
 READOUT_CLASSES = ("uPN", "mPN")
@@ -28,7 +30,7 @@ class GraphSpec:
     pre: np.ndarray           # int edge sources
     post: np.ndarray          # int edge targets
     synapses: np.ndarray      # synapse count per edge (> 0)
-    signs: np.ndarray         # per neuron: +1 excitatory, -1 inhibitory, 0 unknown (learned)
+    signs: np.ndarray         # per neuron: Each sign +1 excitatory, -1 inhibitory, 0 unknown (learned)
     orn_left: np.ndarray      # node indices driven by the left odor reading
     orn_right: np.ndarray
     readout: np.ndarray       # node indices read by the action layer
@@ -37,12 +39,15 @@ class GraphSpec:
     def n(self) -> int:
         return len(self.names)
 
+    # Combined set of edge sources and edge targets
     def edge_set(self) -> set[tuple[int, int]]:
         return set(zip(self.pre.tolist(), self.post.tolist()))
 
+    # Counting the number of targets
     def in_degree(self) -> np.ndarray:
         return np.bincount(self.post, minlength=self.n)
 
+    # Counting the number of sources
     def out_degree(self) -> np.ndarray:
         return np.bincount(self.pre, minlength=self.n)
 
@@ -55,8 +60,6 @@ class GraphSpec:
 def orns_by_receptor(names, classes, side: str) -> np.ndarray:
     """ORN node indices of one side, ordered like ``environment.receptors.RECEPTOR_TYPES``,
     so observation channel r drives the ORN expressing receptor r (one receptor per larval ORN)."""
-    from connectome.berck2016 import side_of
-    from environment.receptors import RECEPTOR_TYPES
 
     index = {n.removesuffix(f" ORN {side}"): i for i, (n, c) in enumerate(zip(names, classes))
              if c == "ORN" and side_of(n) == side}
@@ -66,8 +69,9 @@ def orns_by_receptor(names, classes, side: str) -> np.ndarray:
 
 
 def bio_graph(data_dir=None) -> GraphSpec:
-    """The real wiring: every connection between core neurons, weighted by synapse count."""
-    from connectome.berck2016 import DATA_DIR, load_circuit, sign
+    """The real wiring: every connection between core neurons, weighted by synapse count.
+        Returns the full specification of the graph
+    """
 
     circuit = load_circuit(data_dir=data_dir or DATA_DIR)
     keep = [i for i, c in enumerate(circuit.classes) if c in CORE_CLASSES]
@@ -86,12 +90,12 @@ def bio_graph(data_dir=None) -> GraphSpec:
 
 
 def build_graph(kind: str, seed: int = 0, data_dir=None) -> GraphSpec:
-    """``"bio"``: the real graph; ``"random"``: its degree-preserving shuffle with this seed."""
-    from connectome.randomize import randomize_connectome
+    """Build the bio-inspired graph from the fruit lavar data. The kind parameter determines if the
+       returned graph is a "real" one or a shuffled version that preserves the same number of degrees"""
 
     graph = bio_graph(data_dir)
     if kind == "bio":
         return graph
     if kind == "random":
         return randomize_connectome(graph, seed=seed)
-    raise ValueError(f"Unknown graph kind {kind!r}; expected 'bio' or 'random'.")
+    raise ValueError(f"Unknown graph kind {kind!r}; expected 'bio' or 'random'.") # Should not happen, only bio and random graph is supported.

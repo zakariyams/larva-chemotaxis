@@ -1,36 +1,11 @@
 """Connectome actor for Stable-Baselines3 PPO (report section 4.3).
 
+The actor is the larval antennal-lobe circuit run as a firing-rate network on the
+graph's real connections; the critic is the same 64x64 Tanh MLP as in PPO-MLP.
+Only the actor differs between PPO agents.
+
 Saved checkpoints refer to ``connectome.policy.ConnectomePolicy`` by this import
 path and store its constructor arguments, so neither may change.
-
-Only the actor differs between agents: the critic is the same 64x64 Tanh MLP as
-in PPO-MLP, and both read the shared log-odor sensory stage (rl/sensory.py).
-
-Actor dynamics, with no memory between environment steps:
-
-    u      = gain_i * x_i + bias_i on ORN i, 0 on other neurons, where x_i is the
-             log-odor reading of ORN i's receptor channel on its side of the head
-    r_0    = 0
-    r_k+1  = softplus(r_k @ W + u + b)        for k = 0 .. settle_steps-1
-    latent = layer_norm(r_K[readout])          -> SB3 action layer (linear) -> 3 action logits
-
-W is non-zero only on the graph's edges. A neuron with a known transmitter keeps
-its sign (Dale's law): its outgoing weights are sign * exp(theta), so training can
-scale them but never flip them. Edges of neurons with an unknown sign are
-unconstrained. Each edge starts at its share of the target neuron's synaptic
-input, so every neuron's input weights initially sum to one.
-
-Readout normalization standardizes the 70 projection neurons of each sample to
-zero mean and unit variance (no learned parameters). Without it the policy did
-not learn to steer: overall odor strength, shared by all PNs, was about 100x
-larger than the left/right pattern across them. It plays the role of the
-antennal lobe's divisive gain control of PN output (Olsen, Bhandawat & Wilson
-2010) and is applied identically to the biological and shuffled graphs, so
-wiring remains the only difference between them.
-
-Softplus keeps firing rates non-negative without permanently silent units (with
-ReLU, 20 of the 70 PNs were silent at initialization). The initial ORN gain 1 and
-bias 8 keep ORN drive positive down to log-odor -8; both are learned per ORN.
 """
 from __future__ import annotations
 
@@ -43,13 +18,18 @@ from stable_baselines3.common.policies import ActorCriticPolicy
 class ConnectomeNet(nn.Module):
     """The antennal-lobe circuit as a rate network; returns the readout PN activity."""
 
+    # Initialize the network
     def __init__(self, graph, settle_steps: int = 4, input_gain: float = 1.0, input_bias: float = 8.0,
                  readout_norm: bool = True):
         super().__init__()
         self.n, self.settle_steps, self.readout_norm = graph.n, int(settle_steps), bool(readout_norm)
+        # Each edge starts at its share of the target neuron's synaptic input (more
+        # synapses = stronger connection), so every neuron's input weights sum to one.
         magnitudes = graph.init_magnitudes()
+        # An edge's sign is its presynaptic neuron's sign
         signs = graph.signs[graph.pre]
         known = signs != 0
+        # Fixed graph structure: buffers are saved with the model but never trained.
         self.register_buffer("pre", torch.as_tensor(graph.pre, dtype=torch.long))
         self.register_buffer("post", torch.as_tensor(graph.post, dtype=torch.long))
         self.register_buffer("edge_sign", torch.as_tensor(np.where(known, signs, 1), dtype=torch.float32))
@@ -61,33 +41,44 @@ class ConnectomeNet(nn.Module):
         init = np.where(known, np.log(magnitudes), magnitudes)
         self.theta = nn.Parameter(torch.as_tensor(init, dtype=torch.float32))
         self.bias = nn.Parameter(torch.zeros(self.n))
+        # Learned input gain and bias per ORN. Starting at gain 1 and bias 8 keeps the
+        # ORN drive positive for log-odor readings down to -8, i.e. across the whole arena.
         orns = len(graph.orn_left) + len(graph.orn_right)
         self.orn_gain = nn.Parameter(torch.full((orns,), float(input_gain)))
         self.orn_bias = nn.Parameter(torch.full((orns,), float(input_bias)))
         self.latent_dim = len(graph.readout)
 
+    # Set weights at each edge
     def edge_weights(self) -> torch.Tensor:
+        # Known sign: sign * exp(theta), so training can scale the weight but never flip it.
+        # Unknown sign: theta itself, free to become positive or negative.
         return torch.where(self.known, self.edge_sign * torch.exp(self.theta), self.theta)
 
+    # Return a weight matrix for the network
     def weight_matrix(self) -> torch.Tensor:
         W = torch.zeros(self.n, self.n, device=self.theta.device, dtype=self.theta.dtype)
         return W.index_put((self.pre, self.post), self.edge_weights())
 
+    # Forward propagation in the network
     def forward(self, features: torch.Tensor) -> torch.Tensor:
-        """features: (batch, 42) log-odor channels [left r=0..20, right r=0..20]; channel r of a
-        side drives the ORN expressing receptor r on that side (orn_left/orn_right are in that order)."""
         batch = features.shape[0]
         orn_idx = torch.cat([self.orn_left, self.orn_right])
         drive = torch.zeros(batch, self.n, device=features.device, dtype=features.dtype)
         drive[:, orn_idx] = self.orn_gain * features + self.orn_bias
         W = self.weight_matrix()
+        # Firing-rate dynamics r_k+1 = softplus(r_k @ W + u + b), starting from rest (r_0 = 0)
+        # at every environment step, so the network has no memory between steps.
         rate = torch.zeros_like(drive)
         for _ in range(self.settle_steps):
-            rate = nn.functional.softplus(rate @ W + drive + self.bias)
+            # Softplus keeps rates non-negative without permanently silent neurons
+            rate = nn.functional.softplus(rate @ W + drive + self.bias) # Use softplus as activation function
+        # Readout: the 70 projection neurons, the antennal lobe's outputs to the brain.
         latent = rate[:, self.readout]
         if self.readout_norm:
-            latent = nn.functional.layer_norm(latent, (self.latent_dim,))
+            latent = nn.functional.layer_norm(latent, (self.latent_dim,)) # Apply layer normalization
+        # SB3's action layer turns this latent into 3 action logits.
         return latent
+
 
 
 class ConnectomeActorCritic(nn.Module):
@@ -114,7 +105,7 @@ class ConnectomeActorCritic(nn.Module):
 
 
 class ConnectomePolicy(ActorCriticPolicy):
-    """PPO actor-critic policy whose actor is a ``ConnectomeNet`` on ``graph`` (a GraphSpec)."""
+    """PPO actor-critic policy whose actor is a ``ConnectomeNet`` network on ``graph`` following the structure in GraphSpec."""
 
     def __init__(self, observation_space, action_space, lr_schedule, *, graph, settle_steps: int = 4,
                  readout_norm: bool = True, **kwargs):
@@ -123,10 +114,12 @@ class ConnectomePolicy(ActorCriticPolicy):
         self.readout_norm = readout_norm
         super().__init__(observation_space, action_space, lr_schedule, **kwargs)
 
+    # Overrides the super class function defined in SB3 and replaces the extractor with a custom made one. 
     def _build_mlp_extractor(self) -> None:
         self.mlp_extractor = ConnectomeActorCritic(self.features_dim, self.graph, self.settle_steps,
-                                                   readout_norm=self.readout_norm)
+                                                   readout_norm=self.readout_norm) # Uses the extractor that we implemented instead of the SB3 mlp extractor.
 
+    # Similar here, overrides the superclass function defined in SB3.
     def _get_constructor_parameters(self):
         # Saved with the checkpoint, so loading rebuilds the same graph without the raw tables.
         data = super()._get_constructor_parameters()

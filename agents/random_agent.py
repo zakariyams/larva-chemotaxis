@@ -15,5 +15,5 @@ class RandomAgent(BaseAgent):
         self._rng = np.random.default_rng(seed + 1)
 
     def act(self, observation: Observation) -> int:
-        # Action picks a random number between 1-3.
+        # Action picks a random number between 0-2.
         return int(self._rng.integers(3))

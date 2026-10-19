@@ -1,11 +1,13 @@
 """Degree-preserving randomization of a directed connectome graph.
 
-Directed double-edge swaps (Maslov & Sneppen 2002): edges a->b and c->d become
-a->d and c->b. Every neuron keeps its exact in-degree and out-degree, its
-outgoing synapse counts and its sign (signs belong to the presynaptic neuron,
-which keeps its outgoing edges). Input ORNs and readout PNs are the same neurons
-as in the biological graph. No new self-loops or duplicate edges are created;
-the biological graph's own self-loops (autapses) are kept as they are.
+This module implements the function that build the randomized counterpart to the
+connectome graph. 
+In order to keep it comparable to the connectome graph it is important that we preserve 
+the degrees meaning each neuron keeps its exact in-degree and out-degreeits exact in-degree and out-degree
+as well as other additional information.
+In order to do this we adopt Directed double-edge swaps (Maslow & Sneppen 2002)
+For example: edges a->b and c->d become a->d and c->b.
+
 """
 from __future__ import annotations
 

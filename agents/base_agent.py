@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 # Structure for the observation
 Observation = NDArray[np.float32]
 
-# Base class for agents with 2 arbitrary methods, reset and act.
+# Base class for agents with 2 abstract methods, reset and act.
 class BaseAgent(ABC):
     """An agent that picks an action from the current observation only (no learning here)."""
 
