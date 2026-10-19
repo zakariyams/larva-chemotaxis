@@ -23,8 +23,9 @@ AGENT_ORDER = list(AGENT_NAMES)
 AGENT_STYLE = {"ppo_mlp": ("#2a78d6", "-"), "ppo_bio": ("#eb6834", "-"),
                "ppo_random_graph": ("#1baf7a", "--"), "dqn_mlp": ("#eda100", ":")}
 EXTRA_STYLES = [("#e87ba4", "-."), ("#008300", (0, (5, 1))), ("#4a3aa7", (0, (1, 2))), ("#e34948", (0, (3, 1, 1, 1)))]
-REFERENCES = ((RANDOM, "Random agent", (0, (2, 2))), (ODOR_RULE, "Odor rule", (0, (6, 2))),
-              (INFORMED_RULE, "Informed rule", (0, (1, 1))))
+# Reference agents: key, label, line style, color (hues no agent condition uses).
+REFERENCES = ((RANDOM, "Random agent", (0, (2, 2)), "#8b5a2b"), (ODOR_RULE, "Odor rule", (0, (6, 2)), "#0fa3c2"),
+              (INFORMED_RULE, "Informed rule", (0, (1, 1)), "#8f8f00"))
 INK, INK_2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e5e4e0", "#ffffff"
 
 
@@ -41,15 +42,25 @@ def condition_of(run: dict, manifest: dict) -> str:
     return " · ".join([name, *parts])
 
 
-def training_curve(directory: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Per training episode: end timestep, fruit reached, poisoned."""
+def short_label(run: dict, manifest: dict) -> str:
+    """Figure label: the agent name, plus "tuned" for tuned configurations (full values are in summary.md)."""
+    name = AGENT_NAMES.get(run["agent"], run["agent"])
+    overrides = dict(manifest.get("overrides") or {})
+    if overrides.pop("readout_norm", True) is False:
+        name += " · no readout norm"
+    return f"{name} tuned" if overrides else name
+
+
+def training_curve(directory: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Per training episode: end timestep, fruit reached, poisoned, timed out (neither)."""
     steps, fruit, poison = [], [], []
     with (directory / "episodes.csv").open(newline="", encoding="utf-8") as file:
         for row in csv.DictReader(file):
             steps.append(int(row["timesteps"]))
             fruit.append(row["success"] == "True")
             poison.append(row.get("poisoned") == "True")
-    return np.array(steps), np.array(fruit, dtype=float), np.array(poison, dtype=float)
+    fruit, poison = np.array(fruit, dtype=float), np.array(poison, dtype=float)
+    return np.array(steps), fruit, poison, 1.0 - np.maximum(fruit, poison)
 
 
 def steps_to_threshold(steps: np.ndarray, fruit: np.ndarray, threshold: float, window: int) -> int | None:
@@ -75,7 +86,8 @@ def load(experiments: list[str], rules: bool) -> tuple[dict, list[dict], list[di
             continue
         manifest = read_json(run["directory"] / "config.json")
         label = condition_of(run, manifest)
-        condition = conditions.setdefault(label, {"label": label, "agent": run["agent"], "runs": []})
+        condition = conditions.setdefault(label, {"label": label, "short": short_label(run, manifest),
+                                                  "agent": run["agent"], "runs": []})
         condition["runs"].append({**run, "environment": manifest["environment"],
                                   "budget": manifest["training"]["total_timesteps"]})
         # One arena per seed: the reference agents are re-played in it (same test episodes).
@@ -169,13 +181,13 @@ def summarize(conditions: dict, references: list[dict], threshold: float, window
                 row[f"{mode}.{metric}"] = mean_sd(e.get(metric) for e in evals)
         reached = []
         for run in runs:
-            steps, fruit, _ = training_curve(run["directory"])
+            steps, fruit = training_curve(run["directory"])[:2]
             reached.append(steps_to_threshold(steps, fruit, threshold, window))
         row["steps_to_threshold"] = reached
         row["per_seed_sampled"] = {r["seed"]: r["evaluation"][SAMPLED]["success_rate"] for r in runs}
         summary["conditions"].append(row)
     # The same rates for the reference agents (random agent and both rules).
-    for key, label, _ in REFERENCES:
+    for key, label, _, _ in REFERENCES:
         evals = [ref[key] for ref in references if key in ref]
         if evals:
             summary["references"].append({"label": label, "key": key, "seeds": len(evals), **{
@@ -301,18 +313,22 @@ def binned_rate(steps, values, edges) -> np.ndarray:
     return np.array([values[index == i].mean() if np.any(index == i) else np.nan for i in range(len(edges) - 1)])
 
 
-def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps: int) -> None:
+def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps: int,
+                    panels: list[tuple[str, int, str]] | None = None) -> None:
+    """Training rates per panel: (title, training_curve column, held-out reference key)."""
     import matplotlib.pyplot as plt
 
-    has_poison = any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
-    panels = [("Fruit reached", 1), ("Poison eaten", 2)] if has_poison else [("Fruit reached", 1)]
-    fig, axes = plt.subplots(1, len(panels), figsize=(5.4 * len(panels), 4.6), squeeze=False)
+    if panels is None:
+        has_poison = any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
+        panels = [("Fruit reached", 1, "success_rate")] + ([("Poison eaten", 2, "poison_rate")] if has_poison else [])
+    # At least two panels wide, so the shared legend below always fits.
+    fig, axes = plt.subplots(1, len(panels), figsize=(5.4 * max(len(panels), 2), 4.6), squeeze=False)
     fig.patch.set_facecolor(SURFACE)
     look = styles(conditions)
     budget = max(r["budget"] for c in conditions for r in c["runs"])
     edges = np.arange(0, budget + bin_steps, bin_steps)
     centres = (edges[:-1] + edges[1:]) / 2 / 1000
-    for ax, (title, column) in zip(axes[0], panels):
+    for ax, (title, column, key) in zip(axes[0], panels):
         style_axes(ax)
         ends, highest = [], 0.0
         for condition in conditions:
@@ -326,20 +342,20 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
             ax.fill_between(centres, np.nanmin(curves, axis=0), np.nanmax(curves, axis=0),
                             color=color, alpha=0.12, linewidth=0)
             highest = max(highest, float(np.nanmax(curves)))
-            ax.plot(centres, mean, color=color, linestyle=dash, linewidth=1.8, label=condition["label"])
+            ax.plot(centres, mean, color=color, linestyle=dash, linewidth=1.8, label=condition["short"])
             last = np.flatnonzero(~np.isnan(mean))
             if len(last):
                 ends.append((mean[last[-1]], centres[last[-1]]))
-        key = "success_rate" if column == 1 else "poison_rate"
-        dashes = {rkey: dash for rkey, _, dash in REFERENCES}
+        lines ={rkey: (dash, color) for rkey, _, dash, color in REFERENCES}
         for ref in summary["references"]:
             level = ref[key][0]
             if not np.isnan(level):
-                ax.axhline(level, color=INK_2, linestyle=dashes[ref["key"]], linewidth=1.0,
+                dash, color = lines[ref["key"]]
+                ax.axhline(level, color=color, linestyle=dash, linewidth=1.2,
                            label=f"{ref['label']} (held-out)")
                 highest = max(highest, level)
         # Poison rates are small: fit that axis to the data instead of 0-100%.
-        top = 1.0 if column == 1 else min(1.0, max(0.2, 1.15 * highest))
+        top = min(1.0, max(0.2, 1.15 * highest)) if key == "poison_rate" else 1.0
         for value, label_y, x in spread_labels(ends, gap=0.045 * top):
             ax.annotate(f"{value:.0%}", (x, label_y), xytext=(4, 0), textcoords="offset points",
                         va="center", fontsize=8, color=INK_2)
@@ -351,10 +367,8 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
     axes[0][0].set_ylabel(f"Share of training episodes ({bin_steps // 1000}k-step bins)", color=INK, fontsize=9)
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=3, frameon=False, fontsize=8.5, labelcolor=INK,
-               bbox_to_anchor=(0.5, 0.045))
-    fig.text(0.01, 0.01, "Lines: mean over seeds, end value labelled; bands: min–max over seeds. Gray: reference "
-             "agents' rates on the held-out test episodes.", fontsize=7.5, color=INK_2)
-    fig.tight_layout(rect=(0, 0.17, 1, 1))
+               bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.16, 1, 1))
     fig.savefig(path, dpi=200, facecolor=SURFACE)
     plt.close(fig)
 
@@ -366,10 +380,10 @@ def heldout_figure(conditions: list[dict], references: list[dict], summary: dict
     has_poison = any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
     metrics = [("success_rate", "Fruit reached")] + ([("poison_rate", "Poison eaten")] if has_poison else [])
     look = styles(conditions)
-    rows = [(c["label"], [r["evaluation"][SAMPLED] for r in sorted(c["runs"], key=lambda r: r["seed"])],
+    rows = [(c["short"], [r["evaluation"][SAMPLED] for r in sorted(c["runs"], key=lambda r: r["seed"])],
              look[c["label"]][0]) for c in conditions]
-    rows += [(label, [ref[key] for ref in references if key in ref], INK_2)
-             for key, label, _ in REFERENCES if any(key in ref for ref in references)]
+    rows += [(label, [ref[key] for ref in references if key in ref], color)
+             for key, label, _, color in REFERENCES if any(key in ref for ref in references)]
     fig, axes = plt.subplots(1, len(metrics), figsize=(4.4 * len(metrics) + 2.2, 0.45 * len(rows) + 1.3),
                              sharey=True, squeeze=False)
     fig.patch.set_facecolor(SURFACE)
@@ -421,7 +435,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="Output directory (default data/results/<experiments>)")
     args = parser.parse_args()
 
-    # Writes summary.md, summary.json, learning_curves.png and heldout.png to
+    # Writes summary.md, summary.json, learning_curves.png, timeouts.png and heldout.png to
     # data/results/<experiment labels joined by "+">/.
     conditions, references, skipped = load(args.experiments, rules=not args.no_rules)
     if not conditions:
@@ -435,9 +449,11 @@ def main() -> None:
                                                "references_per_seed": references}))
     ordered_conditions = ordered(conditions)
     learning_curves(ordered_conditions, summary, out / "learning_curves.png", args.bin_steps)
+    learning_curves(ordered_conditions, summary, out / "timeouts.png", args.bin_steps,
+                    panels=[("Timed out", 3, "timeout_rate")])
     heldout_figure(ordered_conditions, references, summary, out / "heldout.png")
     print(text)
-    print(f"Written to {out}: summary.md, summary.json, learning_curves.png, heldout.png")
+    print(f"Written to {out}: summary.md, summary.json, learning_curves.png, timeouts.png, heldout.png")
 
 
 if __name__ == "__main__":

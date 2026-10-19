@@ -795,18 +795,18 @@
       "odor_rule": {
         "episodes": 100,
         "success_rate": 0.73,
+        "mean_reward": -0.8292000000000002,
         "poison_rate": 0.27,
         "timeout_rate": 0.0,
-        "mean_reward": -0.8292000000000002,
         "mean_steps": 21.92,
         "successful_mean_steps": 22.54794520547945
       },
       "informed_rule": {
         "episodes": 100,
         "success_rate": 0.98,
+        "mean_reward": 0.6517000000000001,
         "poison_rate": 0.02,
         "timeout_rate": 0.0,
-        "mean_reward": 0.6517000000000001,
         "mean_steps": 23.83,
         "successful_mean_steps": 24.102040816326532
       }
@@ -825,18 +825,18 @@
       "odor_rule": {
         "episodes": 100,
         "success_rate": 0.6,
+        "mean_reward": -1.6369999999999996,
         "poison_rate": 0.4,
         "timeout_rate": 0.0,
-        "mean_reward": -1.6369999999999996,
         "mean_steps": 24.7,
         "successful_mean_steps": 24.033333333333335
       },
       "informed_rule": {
         "episodes": 100,
         "success_rate": 0.95,
+        "mean_reward": 0.46239999999999987,
         "poison_rate": 0.05,
         "timeout_rate": 0.0,
-        "mean_reward": 0.46239999999999987,
         "mean_steps": 24.76,
         "successful_mean_steps": 25.357894736842105
       }
@@ -855,18 +855,18 @@
       "odor_rule": {
         "episodes": 100,
         "success_rate": 0.45,
+        "mean_reward": -2.5013,
         "poison_rate": 0.55,
         "timeout_rate": 0.0,
-        "mean_reward": -2.5013,
         "mean_steps": 21.13,
         "successful_mean_steps": 18.288888888888888
       },
       "informed_rule": {
         "episodes": 100,
         "success_rate": 0.97,
+        "mean_reward": 0.5952999999999999,
         "poison_rate": 0.03,
         "timeout_rate": 0.0,
-        "mean_reward": 0.5952999999999999,
         "mean_steps": 23.47,
         "successful_mean_steps": 23.969072164948454
       }
@@ -885,18 +885,18 @@
       "odor_rule": {
         "episodes": 100,
         "success_rate": 0.47,
+        "mean_reward": -2.41,
         "poison_rate": 0.53,
         "timeout_rate": 0.0,
-        "mean_reward": -2.41,
         "mean_steps": 24.0,
         "successful_mean_steps": 23.872340425531913
       },
       "informed_rule": {
         "episodes": 100,
         "success_rate": 0.98,
+        "mean_reward": 0.6295999999999999,
         "poison_rate": 0.02,
         "timeout_rate": 0.0,
-        "mean_reward": 0.6295999999999999,
         "mean_steps": 26.04,
         "successful_mean_steps": 26.1734693877551
       }
@@ -915,18 +915,18 @@
       "odor_rule": {
         "episodes": 100,
         "success_rate": 0.53,
+        "mean_reward": -2.0377,
         "poison_rate": 0.47,
         "timeout_rate": 0.0,
-        "mean_reward": -2.0377,
         "mean_steps": 22.77,
         "successful_mean_steps": 22.528301886792452
       },
       "informed_rule": {
         "episodes": 100,
         "success_rate": 0.99,
+        "mean_reward": 0.6956,
         "poison_rate": 0.01,
         "timeout_rate": 0.0,
-        "mean_reward": 0.6956,
         "mean_steps": 25.44,
         "successful_mean_steps": 25.626262626262626
       }
