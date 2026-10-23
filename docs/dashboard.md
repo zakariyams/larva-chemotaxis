@@ -10,6 +10,7 @@ playback controls and readouts. Episodes are recorded with the current `FruitEnv
 and agent APIs. Playback speed and scrubbing only change the displayed frame.
 
 The viewer can see positions; agents receive their normal observations.
+The original dashboard's colored odor fields are illustrative, not receptor heatmaps.
 Odor readings sum the actual receptor inputs at each antenna. Baselines use
 odor-pair seed 100; New episode advances the held-out episode index.
 Episode seeds come from `rl.evaluation.evaluation_seed`. Checkpoints retain their

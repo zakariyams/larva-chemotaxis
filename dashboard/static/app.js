@@ -163,6 +163,17 @@ function setupArena() {
     // Source graphics from the original dashboard (67ff352, Arena.tsx).
     return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title>${fruit ? `<circle r="${radius * 2.2}" class="target-ring"/><circle r="${radius}" fill="url(#targetCore)" class="target-core"/><path d="M-10 0H10M0 -10V10" class="target-cross"/>` : `<g class="poison-glyph"><circle r="${radius}"/><path d="M-8 -8 8 8M-8 8 8 -8"/></g>`}</g>`;
   };
+  // Original dashboard's illustrative odor fields, beneath the grid and sources.
+  // Actual receptor readings still come directly from the Python environment.
+  const heatRadius = Math.min(
+    430,
+    Math.max(80, 260 / Math.max(0.2, recording.config.odor_decay)),
+  );
+  const odorField = (position, gradient) => {
+    if (!position) return "";
+    const [x, y] = point(position);
+    return `<circle cx="${x}" cy="${y}" r="${heatRadius}" fill="url(#${gradient})" aria-hidden="true"/>`;
+  };
   const grid =
     Array.from(
       { length: 11 },
@@ -175,7 +186,7 @@ function setupArena() {
         `<line x1="38" y1="${40 + i * 80}" x2="962" y2="${40 + i * 80}" class="grid-line"/>`,
     ).join("");
   $("world").innerHTML =
-    `${grid}${source(start.fruit_position, true)}${source(start.poison_position, false)}<polyline id="trail" class="trail-line"/><g id="sensors"><line id="sensor-link" stroke="#8ba5b0" stroke-width="1.5" stroke-dasharray="4 4"/><circle id="sensor-left" r="5" fill="var(--accent)"/><circle id="sensor-right" r="5" fill="#0a1921" stroke="var(--accent)" stroke-width="2"/></g><g id="fly" class="agent-glyph"><path d="M24 0-15 -14-8 0-15 14Z"/><circle cx="1" r="4" fill="#0a1921"/><line x1="24" x2="38"/></g>`;
+    `${odorField(start.fruit_position, "odorBloom")}${odorField(start.poison_position, "poisonBloom")}${grid}<polyline id="trail" class="trail-line"/>${source(start.fruit_position, true)}${source(start.poison_position, false)}<g id="sensors"><line id="sensor-link" stroke="#8ba5b0" stroke-width="1.5" stroke-dasharray="4 4"/><circle id="sensor-left" r="5" fill="var(--accent)"/><circle id="sensor-right" r="5" fill="#0a1921" stroke="var(--accent)" stroke-width="2"/></g><g id="fly" class="agent-glyph"><path d="M24 0-15 -14-8 0-15 14Z"/><circle cx="1" r="4" fill="#0a1921"/><line x1="24" x2="38"/></g>`;
 }
 
 function drawFrame() {
