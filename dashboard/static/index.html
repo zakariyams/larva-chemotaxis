@@ -28,11 +28,17 @@
         <section class="legend" aria-label="Arena legend">
           <h2>Environment</h2>
           <p>
-            <img class="source-key" src="/static/fruit.svg" alt="" />
+            <svg class="source-key" viewBox="-16 -16 32 32" aria-hidden="true">
+              <circle r="12" fill="url(#targetCore)" />
+              <path d="M-5 0H5M0 -5V5" class="target-cross" />
+            </svg>
             Fruit
           </p>
           <p>
-            <img class="source-key" src="/static/poison.svg" alt="" />
+            <svg class="source-key poison-glyph" viewBox="-16 -16 32 32" aria-hidden="true">
+              <circle r="12" />
+              <path d="M-4 -4 4 4M-4 4 4 -4" />
+            </svg>
             Poison
           </p>
           <p>
@@ -57,6 +63,11 @@
             aria-label="Fly navigation arena: fruit, poison, fly and its path"
           >
             <defs>
+              <radialGradient id="targetCore">
+                <stop offset="0%" stop-color="#fff1c9" />
+                <stop offset="35%" stop-color="#ffb45c" />
+                <stop offset="100%" stop-color="#ff596c" />
+              </radialGradient>
               <clipPath id="arena-clip">
                 <rect x="38" y="40" width="924" height="640" />
               </clipPath>

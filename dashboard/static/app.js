@@ -160,8 +160,8 @@ function setupArena() {
   const source = (position, fruit) => {
     if (!position) return "";
     const [x, y] = point(position);
-    const name = fruit ? "fruit" : "poison";
-    return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title><circle r="${radius}" class="source-radius"/><image href="/static/${name}.svg" x="${-radius}" y="${-radius}" width="${radius * 2}" height="${radius * 2}"/></g>`;
+    // Source graphics from the original dashboard (67ff352, Arena.tsx).
+    return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title>${fruit ? `<circle r="${radius * 2.2}" class="target-ring"/><circle r="${radius}" fill="url(#targetCore)" class="target-core"/><path d="M-10 0H10M0 -10V10" class="target-cross"/>` : `<g class="poison-glyph"><circle r="${radius}"/><path d="M-8 -8 8 8M-8 8 8 -8"/></g>`}</g>`;
   };
   const grid =
     Array.from(
