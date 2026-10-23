@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f2" />
+    <meta
+      name="description"
+      content="Explore how a fruit fly finds food by smell. A connectome-constrained reinforcement learning experiment with interactive episode playback."
+    />
+    <title>Fruitfly — Navigation Lab</title>
+    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="/static/app.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="topbar">
+      <a class="brand" href="#simulation" aria-label="Fruitfly home"
+        ><img src="/static/mark.svg" width="34" height="34" alt="" /><span
+          >fruitfly<span class="brand-dot">.</span></span
+        ><span class="brand-sub">NAVIGATION LAB</span></a
+      >
+      <nav aria-label="Main navigation">
+        <a href="#simulation" class="nav-link active">Simulation</a>
+        <a href="#results" class="nav-link">Results</a>
+        <a href="#about" class="nav-link"
+          >The experiment <span aria-hidden="true">↗</span></a
+        >
+      </nav>
+      <span class="project-tag"
+        ><span class="status-dot"></span> Connectome × reinforcement
+        learning</span
+      >
+    </header>
+    <main id="main">
+      <div id="error" class="error" role="alert" hidden></div>
+      <section id="simulation" class="view">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">AN EXPERIMENT IN BIOLOGICAL INTELLIGENCE</div>
+            <h1>Follow the scent<span>.</span></h1>
+            <p>
+              A tiny fly. Two odors. One question: does the wiring of a brain
+              help it learn?
+            </p>
+          </div>
+          <div class="heading-note">
+            <span class="status-dot"></span> Python simulation
+            <span class="muted">/</span>
+            <span id="connection">Connecting…</span>
+          </div>
+        </div>
+        <div class="lab-grid">
+          <aside class="panel control-panel" aria-label="Experiment controls">
+            <div class="panel-title">
+              <h2>The navigator</h2>
+              <span class="section-index">01</span>
+            </div>
+            <p class="panel-description">Choose who follows the scent.</p>
+            <div id="agent-list" class="agent-list"></div>
+            <p id="agent-description" class="agent-description"></p>
+            <div id="checkpoint-field" hidden>
+              <label for="checkpoint">Saved checkpoint</label
+              ><select id="checkpoint"></select
+              ><label class="check-label"
+                ><input id="deterministic" type="checkbox" /> Most-likely
+                actions</label
+              >
+            </div>
+            <div class="divider"></div>
+            <div class="panel-title small">
+              <h3>Episode setup</h3>
+              <span class="tiny-label">REPRODUCIBLE</span>
+            </div>
+            <div class="input-row">
+              <div>
+                <label for="seed">Odor-pair seed</label
+                ><input
+                  id="seed"
+                  type="number"
+                  min="0"
+                  max="999999"
+                  value="100"
+                  step="1"
+                />
+              </div>
+              <div>
+                <label for="episode">Episode index</label
+                ><input
+                  id="episode"
+                  type="number"
+                  min="0"
+                  max="999"
+                  value="0"
+                  step="1"
+                />
+              </div>
+            </div>
+            <button id="load" class="button full" disabled>
+              Load episode <span aria-hidden="true">↗</span>
+            </button>
+            <p class="hint">Same seed + episode = the same world.</p>
+            <div class="arena-settings">
+              <span class="tiny-label">ACTIVE ARENA</span>
+              <dl>
+                <div>
+                  <dt>Dimensions</dt>
+                  <dd id="arena-size">10 × 10</dd>
+                </div>
+                <div>
+                  <dt>Episode limit</dt>
+                  <dd id="arena-limit">200 steps</dd>
+                </div>
+                <div>
+                  <dt>Actions</dt>
+                  <dd>Forward / left / right</dd>
+                </div>
+                <div>
+                  <dt>Reward</dt>
+                  <dd id="arena-reward">+1 fruit · −5 poison</dd>
+                </div>
+              </dl>
+            </div>
+          </aside>
+          <section class="panel stage" aria-label="Simulation playback">
+            <div class="stage-heading">
+              <div>
+                <span class="tiny-label">THE ARENA</span>
+                <h2 id="active-agent">Informed rule</h2>
+              </div>
+              <span id="episode-status" class="pill"
+                ><span class="status-dot"></span> Ready</span
+              >
+            </div>
+            <div class="arena-wrap">
+              <svg
+                id="arena"
+                viewBox="-0.6 -0.5 11.2 11.1"
+                role="img"
+                aria-label="Arena showing the fly, fruit, poison and episode trajectory"
+              >
+                <defs>
+                  <pattern
+                    id="dots"
+                    width="0.25"
+                    height="0.25"
+                    patternUnits="userSpaceOnUse"
+                  >
+                    <circle
+                      cx="0.125"
+                      cy="0.125"
+                      r="0.008"
+                      fill="#a6b1a5"
+                      opacity="0.45"
+                    />
+                  </pattern>
+                  <radialGradient id="fruit-glow">
+                    <stop stop-color="#80a972" stop-opacity="0.28" />
+                    <stop
+                      offset="0.4"
+                      stop-color="#90b27e"
+                      stop-opacity="0.12"
+                    />
+                    <stop offset="1" stop-color="#9bbb8c" stop-opacity="0" />
+                  </radialGradient>
+                  <radialGradient id="poison-glow">
+                    <stop stop-color="#c98c72" stop-opacity="0.24" />
+                    <stop
+                      offset="0.4"
+                      stop-color="#c99880"
+                      stop-opacity="0.10"
+                    />
+                    <stop offset="1" stop-color="#c99880" stop-opacity="0" />
+                  </radialGradient>
+                  <clipPath id="arena-clip">
+                    <rect width="10" height="10" rx="0.08" />
+                  </clipPath>
+                </defs>
+                <rect
+                  id="arena-background"
+                  width="10"
+                  height="10"
+                  rx="0.08"
+                  fill="#f4f6ef"
+                  stroke="#dce2d8"
+                  stroke-width="0.018"
+                />
+                <g id="world" clip-path="url(#arena-clip)"></g>
+                <g id="axis-labels"></g>
+              </svg>
+              <div id="arena-loading" class="arena-loading">
+                Preparing the episode…
+              </div>
+              <span class="arena-corner"
+                >TOP VIEW <span>·</span> ODOR FIELDS ILLUSTRATED</span
+              >
+            </div>
+            <div class="arena-legend">
+              <span><i class="legend-dot fly-color"></i>Fly</span
+              ><span><i class="legend-dot fruit-color"></i>Fruit</span
+              ><span><i class="legend-dot poison-color"></i>Poison</span
+              ><span><i class="legend-line"></i>Trajectory</span
+              ><label
+                ><input type="checkbox" id="show-fields" checked /> Odor
+                fields</label
+              >
+            </div>
+            <div class="playback">
+              <button id="play" class="button primary" disabled>
+                <span aria-hidden="true">▶</span> Play</button
+              ><button
+                id="step"
+                class="icon-button"
+                title="Advance one step"
+                aria-label="Advance one step"
+                disabled
+              >
+                ⏵|</button
+              ><button
+                id="restart"
+                class="icon-button"
+                title="Replay from the beginning"
+                aria-label="Replay from the beginning"
+                disabled
+              >
+                ↺
+              </button>
+              <div class="playback-divider"></div>
+              <label class="speed-label" for="speed">Speed</label
+              ><select id="speed" aria-label="Playback speed">
+                <option value="5">0.5×</option>
+                <option value="10" selected>1×</option>
+                <option value="20">2×</option>
+                <option value="40">4×</option></select
+              ><button id="next" class="text-button" disabled>
+                Next episode <span aria-hidden="true">→</span>
+              </button>
+            </div>
+            <div class="timeline">
+              <input
+                id="timeline"
+                type="range"
+                min="0"
+                max="1"
+                value="0"
+                aria-label="Episode timeline"
+                disabled
+              /><span id="timeline-value">0 / 0</span>
+            </div>
+          </section>
+          <aside
+            class="panel observation-panel"
+            aria-label="Episode observations"
+          >
+            <div class="panel-title">
+              <h2>Inside the episode</h2>
+              <span class="section-index">02</span>
+            </div>
+            <div class="metric-grid">
+              <div>
+                <span class="tiny-label">STEP</span
+                ><strong id="metric-step">0<span> / 200</span></strong>
+              </div>
+              <div>
+                <span class="tiny-label">TOTAL REWARD</span
+                ><strong id="metric-reward">0.00</strong>
+              </div>
+            </div>
+            <div class="action-readout">
+              <span>Last action</span><strong id="last-action">—</strong>
+            </div>
+            <div class="divider"></div>
+            <div class="panel-title small">
+              <h3>What the fly senses</h3>
+              <span class="sensor-chip">42 INPUTS</span>
+            </div>
+            <p class="panel-description">
+              21 receptor channels on each antenna. Smell is the agent’s only
+              view of the world.
+            </p>
+            <div id="left-heading" class="sensor-heading">
+              <span>LEFT ANTENNA</span><strong id="left-value">0.000</strong>
+            </div>
+            <div
+              id="left-receptors"
+              class="receptor-bars"
+              role="img"
+              aria-label="Left antenna receptor concentrations"
+            ></div>
+            <div id="right-heading" class="sensor-heading">
+              <span>RIGHT ANTENNA</span><strong id="right-value">0.000</strong>
+            </div>
+            <div
+              id="right-receptors"
+              class="receptor-bars right"
+              role="img"
+              aria-label="Right antenna receptor concentrations"
+            ></div>
+            <div class="receptor-scale">
+              <span>Channel 1 · log bar heights</span><span>21</span>
+            </div>
+            <div class="sensor-balance">
+              <span>L</span>
+              <div><i id="balance-marker"></i></div>
+              <span>R</span>
+            </div>
+            <p class="hint centered">Relative odor intensity · L / R</p>
+            <div class="knowledge-note">
+              <span class="note-icon" aria-hidden="true">i</span>
+              <div>
+                <strong>A little extra knowledge</strong>
+                <p id="knowledge-text">
+                  The informed rule knows the two odor profiles and follows the
+                  fruit component. It is a hand-coded baseline.
+                </p>
+              </div>
+            </div>
+            <div class="episode-id">
+              <span class="tiny-label">HELD-OUT EPISODE SEED</span
+              ><code id="episode-seed">—</code
+              ><span class="hint">Separate from training episodes.</span>
+            </div>
+          </aside>
+        </div>
+        <div class="context-strip">
+          <div>
+            <span class="context-number">01 /</span>
+            <p>
+              <strong>Smell, don’t see.</strong> The fly receives receptor
+              readings, never positions or distances.
+            </p>
+          </div>
+          <div>
+            <span class="context-number">02 /</span>
+            <p>
+              <strong>Find fruit. Avoid poison.</strong> Three actions, a small
+              arena, and a limited time to explore.
+            </p>
+          </div>
+          <div>
+            <span class="context-number">03 /</span>
+            <p>
+              <strong>Biology meets learning.</strong> Compare real brain wiring
+              with a shuffled graph and an MLP.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="results" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">THE STUDY / HELD-OUT EVALUATION</div>
+            <h1>What did the fly learn<span>?</span></h1>
+            <p>
+              Five seeds. 100 fresh episodes per seed. One shared test for every
+              agent.
+            </p>
+          </div>
+          <a class="button" href="/figures/summary.md"
+            >Full report <span aria-hidden="true">↗</span></a
+          >
+        </div>
+        <div class="results-summary">
+          <div class="summary-card">
+            <span class="tiny-label">REFERENCE PPO · MLP</span
+            ><strong id="mlp-result">—</strong>
+            <p>sampled fruit-finding rate</p>
+          </div>
+          <div class="summary-card">
+            <span class="tiny-label">BIOLOGICAL CIRCUIT</span
+            ><strong>140 <small>neurons</small></strong>
+            <p>larval antennal-lobe actor</p>
+          </div>
+          <div class="summary-card">
+            <span class="tiny-label">PER TRAINING RUN</span
+            ><strong>1M <small>steps</small></strong>
+            <p>equal training budget</p>
+          </div>
+          <div class="summary-card">
+            <span class="tiny-label">TEST SEEDS</span><strong>100–104</strong>
+            <p>500 held-out episodes per condition</p>
+          </div>
+        </div>
+        <div class="panel results-panel">
+          <div class="results-top">
+            <div>
+              <h2>Finding fruit, avoiding poison</h2>
+              <p>
+                Mean outcome rates across five seeds. The table shows standard
+                deviation across seeds.
+              </p>
+            </div>
+            <label class="results-toggle"
+              >Action selection<select id="result-policy">
+                <option value="ppo_stochastic">Sampled</option>
+                <option value="ppo">Most likely</option>
+              </select></label
+            >
+          </div>
+          <div class="chart-legend">
+            <span><i class="legend-dot fruit-color"></i>Fruit found</span
+            ><span><i class="legend-dot poison-color"></i>Poison reached</span
+            ><span><i class="legend-dot timeout-color"></i>Time limit</span>
+          </div>
+          <div id="outcome-chart"></div>
+          <p class="hint">
+            Baselines are shown with their own action rules. “Tuned” means the
+            winning validation configuration retrained on test seeds.
+          </p>
+        </div>
+        <div class="panel table-panel">
+          <div class="panel-title">
+            <h2>The numbers</h2>
+            <span class="tiny-label">MEAN ± SD</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <caption class="sr-only">
+                Published held-out evaluation results
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Agent / configuration</th>
+                  <th scope="col">Fruit found</th>
+                  <th scope="col">Poison reached</th>
+                  <th scope="col">Time limit</th>
+                  <th scope="col">Steps to fruit</th>
+                </tr>
+              </thead>
+              <tbody id="results-table"></tbody>
+            </table>
+          </div>
+          <p class="hint">
+            Steps to fruit includes successful episodes only. These are the
+            committed study results, not scores from the episode viewer.
+          </p>
+        </div>
+        <div class="figure-grid">
+          <a
+            class="panel figure-card"
+            href="/figures/learning_curves.png"
+            target="_blank"
+            rel="noopener"
+            ><img
+              src="/figures/learning_curves.png"
+              alt="Published learning curves for the default and tuned agents"
+              loading="lazy"
+            /><span
+              >Training progress <span aria-hidden="true">↗</span></span
+            ></a
+          ><a
+            class="panel figure-card"
+            href="/figures/heldout.png"
+            target="_blank"
+            rel="noopener"
+            ><img
+              src="/figures/heldout.png"
+              alt="Published held-out fruit and poison rates across all study conditions"
+              loading="lazy"
+            /><span
+              >Held-out performance <span aria-hidden="true">↗</span></span
+            ></a
+          >
+        </div>
+      </section>
+      <section id="about" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">THE EXPERIMENT</div>
+            <h1>A circuit with a story<span>.</span></h1>
+            <p>
+              Does the wiring of a real fly brain help a reinforcement-learning
+              agent?
+            </p>
+          </div>
+        </div>
+        <div class="about-grid">
+          <article class="panel prose">
+            <span class="tiny-label">THE TASK</span>
+            <h2>A world made of smell</h2>
+            <p>
+              A memoryless fly navigates a two-dimensional arena. Fruit and
+              poison each emit a synthetic odor profile; concentration decays
+              exponentially with distance. Two antennae each read 21 receptor
+              channels.
+            </p>
+            <p>
+              The agent can walk forward, turn left, or turn right. Finding
+              fruit earns +1, poison earns −5, and each other step costs −0.01.
+              An episode ends at a source or after 200 steps under the default
+              configuration.
+            </p>
+            <span class="tiny-label">THE COMPARISON</span>
+            <h2>Real wiring. Controlled comparisons.</h2>
+            <p>
+              PPO-Bio uses the 140-neuron larval antennal-lobe graph from Berck
+              et al. (2016) as its actor. PPO-Random uses a degree-preserving
+              shuffle of that graph. PPO-MLP and DQN-MLP use conventional
+              networks. All learned networks share the same fixed log-odor input
+              stage.
+            </p>
+            <p>
+              The random agent and two hand-coded rules provide baselines. The
+              informed rule is given the odor profiles; this extra knowledge is
+              explicitly separate from learned policies.
+            </p>
+            <a
+              href="https://doi.org/10.7554/eLife.14859"
+              target="_blank"
+              rel="noopener"
+              >Read the connectome paper ↗</a
+            >
+          </article>
+          <aside class="panel prose">
+            <span class="tiny-label">USING THE LAB</span>
+            <h2>Watch an actual episode</h2>
+            <ol>
+              <li>Pick an available navigator and an odor-pair seed.</li>
+              <li>
+                Load an episode, then play, step, or scrub through its
+                trajectory.
+              </li>
+              <li>
+                Change the navigator with the same seed and episode to compare
+                behavior.
+              </li>
+              <li>Explore Results for the aggregate held-out study.</li>
+            </ol>
+            <p>
+              Playback is recorded by the existing Python environment and
+              agents. Positions are visible to you for analysis; the agent
+              receives only its normal observation.
+            </p>
+            <h3>Where are the learned agents?</h3>
+            <p>
+              Model checkpoints are not stored in Git. Restore or train runs in
+              <code>data/runs/</code>, then reload the dashboard. Completed
+              checkpoints appear automatically. Selecting a checkpoint uses its
+              saved arena and odor-pair seed.
+            </p>
+            <h3>Student group YZM</h3>
+            <p>Mohammad Abbas<br />Yoseph Naoom<br />Zakariya Mohamed Shafe</p>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span
+        >fruitfly<span class="brand-dot">.</span>
+        <span class="footer-note"
+          >A small window into biological intelligence.</span
+        ></span
+      ><span
+        >YZM <span class="footer-separator">/</span> Reinforcement Learning
+        Final Project</span
+      >
+    </footer>
+  </body>
+</html>
