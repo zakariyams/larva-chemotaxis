@@ -17,16 +17,6 @@ body {
 [hidden] {
   display: none !important;
 }
-header {
-  height: 52px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--line);
-}
-h1 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-}
 h2 {
   color: var(--muted);
   font-size: 11px;
@@ -37,7 +27,7 @@ h2 {
 main {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);
-  height: calc(100dvh - 52px);
+  height: 100dvh;
   max-width: 1500px;
   margin: auto;
 }
@@ -110,8 +100,18 @@ aside select {
   min-width: 30px;
   color: var(--accent);
 }
-.key.poison {
-  color: #b7ccd4;
+.source-key {
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.source-radius {
+  fill: none;
+  stroke: var(--muted);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
 }
 #arena-size {
   margin-top: 24px;
@@ -225,9 +225,6 @@ dd {
   margin-bottom: 12px;
 }
 @media (max-width: 700px) {
-  header {
-    padding-left: 14px;
-  }
   main {
     height: auto;
     grid-template-columns: 1fr;

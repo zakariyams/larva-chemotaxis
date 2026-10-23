@@ -160,7 +160,8 @@ function setupArena() {
   const source = (position, fruit) => {
     if (!position) return "";
     const [x, y] = point(position);
-    return `<g transform="translate(${x} ${y})">${fruit ? `<circle r="${radius}" fill="var(--accent)"/><path d="M-10 0H10M0 -10V10" stroke="#0a1921" stroke-width="2"/>` : `<circle r="${radius}" fill="none" stroke="#b7ccd4" stroke-width="1"/><rect x="${-radius * 0.55}" y="${-radius * 0.55}" width="${radius * 1.1}" height="${radius * 1.1}" fill="none" stroke="#b7ccd4" stroke-width="2"/><path d="M-8 -8 8 8M-8 8 8 -8" stroke="#b7ccd4" stroke-width="2"/>`}</g>`;
+    const name = fruit ? "fruit" : "poison";
+    return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title><circle r="${radius}" class="source-radius"/><image href="/static/${name}.svg" x="${-radius}" y="${-radius}" width="${radius * 2}" height="${radius * 2}"/></g>`;
   };
   const grid =
     Array.from(
