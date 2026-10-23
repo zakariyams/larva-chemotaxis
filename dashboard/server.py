@@ -5,6 +5,7 @@ mutation endpoints are exposed. The browser only animates recorded states.
 """
 from __future__ import annotations
 
+import csv
 from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
@@ -120,6 +121,25 @@ def get_replay(agent: Literal["informed_rule", "odor_rule", "random", "ppo_mlp",
 @app.get("/api/results")
 def results():
     return read_json(REPORT / "summary.json")
+
+
+@app.get("/api/runs/{run_id}")
+def run_details(run_id: str):
+    run = next((run for run in available_runs() if run["id"] == run_id), None)
+    if run is None:
+        raise HTTPException(404, "Run not found.")
+    curve = []
+    path = run["directory"] / "episodes.csv"
+    if path.is_file():
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        successes = []
+        for row in rows:
+            successes.append(int(row["success"] == "True"))
+            curve.append([int(row["timesteps"]), sum(successes[-50:]) / min(50, len(successes))])
+        stride = max(1, len(curve) // 300)
+        curve = curve[::stride] + ([curve[-1]] if curve and (len(curve) - 1) % stride else [])
+    return {"evaluation": run.get("evaluation", {}), "curve": curve}
 
 
 @app.get("/")

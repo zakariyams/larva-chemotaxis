@@ -106,3 +106,14 @@ def test_static_assets_and_published_results_are_served_without_exposing_runs():
     assert client.get("/figures/heldout.png").headers["content-type"] == "image/png"
     assert client.get("/data/runs").status_code == 404
     assert client.post("/api/training").status_code == 404
+
+
+def test_run_details_read_saved_evaluation_and_boolean_training_log(tmp_path, monkeypatch):
+    (tmp_path / "model.zip").touch()
+    (tmp_path / "episodes.csv").write_text("episode,timesteps,reward,steps,success,poisoned\n1,10,-0.1,10,False,False\n2,20,0.9,10,True,False\n", encoding="utf-8")
+    evaluation = {"ppo_stochastic": {"success_rate": 0.9}}
+    monkeypatch.setattr(server, "load_runs", lambda: [{"status": "completed", "id": "test-run", "agent": "ppo_mlp", "directory": tmp_path, "evaluation": evaluation}])
+    result = client.get("/api/runs/test-run")
+    assert result.status_code == 200
+    assert result.json() == {"evaluation": evaluation, "curve": [[10, 0.0], [20, 0.5]]}
+    assert client.get("/api/runs/missing").status_code == 404
