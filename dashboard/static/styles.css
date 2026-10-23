@@ -112,20 +112,6 @@ aside select {
   stroke-width: 2;
   opacity: 0.35;
 }
-.target-core {
-  filter: drop-shadow(0 0 13px rgba(255, 110, 96, 0.55));
-}
-.target-cross {
-  fill: none;
-  stroke: #fff2c7;
-  stroke-width: 1.5;
-  opacity: 0.7;
-}
-.poison-glyph circle {
-  fill: #e8b52b;
-  stroke: #ffe294;
-  stroke-width: 2;
-}
 #arena-size {
   margin-top: 24px;
 }

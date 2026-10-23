@@ -160,8 +160,9 @@ function setupArena() {
   const source = (position, fruit) => {
     if (!position) return "";
     const [x, y] = point(position);
-    // Original fruit graphic; poison uses a plain golden source marker.
-    return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title>${fruit ? `<circle r="${radius * 2.2}" class="target-ring"/><circle r="${radius}" fill="url(#targetCore)" class="target-core"/><path d="M-10 0H10M0 -10V10" class="target-cross"/>` : `<g class="poison-glyph"><circle r="${radius}"/></g>`}</g>`;
+    const size = Math.max(40, radius * 2.4);
+    const name = fruit ? "fruit" : "poison";
+    return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title>${fruit ? `<circle r="${radius * 2.2}" class="target-ring"/>` : ""}<image href="/static/${name}.svg" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"/></g>`;
   };
   // Original dashboard's illustrative odor fields, beneath the grid and sources.
   // Actual receptor readings still come directly from the Python environment.
