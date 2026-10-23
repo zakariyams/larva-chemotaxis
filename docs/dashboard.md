@@ -5,12 +5,13 @@ No frontend build is required.
 
 ## Behavior
 
-The UI follows the earlier dashboard's three-column layout: agents and saved
-runs, arena, run details. Episodes are recorded with the current `FruitEnv` and
-agent APIs. Playback speed and scrubbing only change which frame is displayed.
+The UI keeps the earlier dashboard's agent sidebar and arena, with essential
+playback controls and readouts. Episodes are recorded with the current `FruitEnv`
+and agent APIs. Playback speed and scrubbing only change the displayed frame.
 
 The viewer can see positions; agents receive their normal observations.
-Odor halos are illustrative. Receptor bars use a log scale; hover for raw values.
+Odor readings sum the actual receptor inputs at each antenna. Baselines use
+odor-pair seed 100; New episode advances the held-out episode index.
 Episode seeds come from `rl.evaluation.evaluation_seed`. Checkpoints retain their
 saved arena and training seed. The API does not start training or delete runs.
 

@@ -18,9 +18,9 @@ python -m venv .venv
 
 Open **http://127.0.0.1:8000**. On macOS/Linux, use `.venv/bin/python`.
 
-Select an agent and saved run, then run, pause, step, or scrub an episode.
-The right panel shows held-out scores and receptor inputs. **Results** opens
-the study table; **Environment** shows the current settings.
+Select an agent, then run, pause, step, reset, or scrub an episode.
+The arena shows fruit, poison, the fly and its path. Readouts show steps,
+cumulative reward, the last action, and total odor at each antenna.
 
 Baselines work immediately. Learned agents need completed checkpoints in
 `data/runs/` (not included in Git). Restore a snapshot or train one, then reload:
@@ -34,7 +34,7 @@ The dashboard uses the current Python simulation and agents.
 · [Reproduction commands](docs/reproducing.md)
 · [API and hosting](docs/dashboard.md)
 
-![Results table](docs/images/dashboard-results.png)
+[Mobile dashboard](docs/images/dashboard-mobile.png)
 
 ## Code
 

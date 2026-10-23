@@ -1,307 +1,121 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0d1110" />
-    <title>Drosophila Navigation Lab</title>
+    <meta name="theme-color" content="#07131b" />
+    <title>Fruit-fly navigation</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/static/styles.css" />
     <script src="/static/app.js" type="module"></script>
   </head>
   <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <strong>Drosophila Navigation Lab</strong>
-        <button id="results-open" class="header-button">Results</button>
-        <button id="environment-open" class="header-button">Environment</button>
-        <span id="connection" class="connection-state" role="status">
-          Connecting
-        </span>
-      </header>
-      <main class="workspace">
-        <aside class="side-panel" aria-label="Agents and runs">
-          <h2>Agent</h2>
-          <div id="agent-list" class="agent-list"></div>
-          <h2>Runs</h2>
-          <div id="run-list" class="run-list"></div>
-          <p id="agent-description" class="panel-note"></p>
-          <form id="episode-form" class="episode-form">
-            <h2>Episode</h2>
-            <div class="field-grid">
-              <label>
-                Odor-pair seed
-                <input
-                  id="seed"
-                  type="number"
-                  min="0"
-                  max="999999"
-                  value="100"
-                  step="1"
-                  required
-                />
-              </label>
-              <label>
-                Episode index
-                <input
-                  id="episode"
-                  type="number"
-                  min="0"
-                  max="999"
-                  value="0"
-                  step="1"
-                  required
-                />
-              </label>
-            </div>
-            <button id="load" disabled>Load episode</button>
-          </form>
-        </aside>
-        <section class="stage" aria-label="Simulation playback">
-          <div class="stage-head">
-            <strong id="active-agent">Random agent</strong>
-            <span id="episode-status" class="episode-state">Ready</span>
-          </div>
-          <div id="error" class="error-banner" role="alert" hidden></div>
-          <div class="simulation-card">
-            <div class="arena-wrap">
-              <svg
-                id="arena"
-                viewBox="0 0 1000 720"
-                role="img"
-                aria-label="Fly navigation arena"
-              >
-                <defs>
-                  <clipPath id="arena-clip">
-                    <rect x="38" y="40" width="924" height="640" rx="3" />
-                  </clipPath>
-                </defs>
-                <rect
-                  x="38"
-                  y="40"
-                  width="924"
-                  height="640"
-                  rx="3"
-                  class="arena-floor"
-                />
-                <g id="world" clip-path="url(#arena-clip)"></g>
-                <rect
-                  x="38"
-                  y="40"
-                  width="924"
-                  height="640"
-                  rx="3"
-                  class="arena-border"
-                />
-                <text x="55" y="66" class="axis-label">
-                  CIRCLE: FRUIT / SQUARE: POISON
-                </text>
-                <text x="55" y="662" class="axis-label">0,0</text>
-                <text
-                  id="arena-size"
-                  x="945"
-                  y="662"
-                  text-anchor="end"
-                  class="axis-label"
-                >
-                  10 × 10 units
-                </text>
-              </svg>
-              <div id="arena-loading" class="arena-loading">
-                Loading episode…
-              </div>
-            </div>
-            <div class="arena-toolbar">
-              <button id="play" class="primary-control" disabled>▶ Run</button>
-              <button id="step" title="One step" aria-label="One step" disabled>
-                ⏵|
-              </button>
-              <button
-                id="restart"
-                title="Replay episode"
-                aria-label="Replay episode"
-                disabled
-              >
-                ↺
-              </button>
-              <button id="next" disabled>New episode</button>
-              <div
-                id="action-mode"
-                class="segmented"
-                aria-label="Policy actions"
-                hidden
-              >
-                <button data-mode="sampled" class="on" aria-pressed="true">
-                  Sampled
-                </button>
-                <button data-mode="greedy" aria-pressed="false">
-                  Most-likely
-                </button>
-              </div>
-              <label class="speed-control">
-                Speed
-                <input
-                  id="speed"
-                  type="range"
-                  min="1"
-                  max="40"
-                  value="10"
-                  aria-label="Playback speed"
-                />
-              </label>
-            </div>
-            <div class="timeline">
-              <input
-                id="timeline"
-                type="range"
-                min="0"
-                max="1"
-                value="0"
-                aria-label="Episode timeline"
-                disabled
-              />
-              <span id="timeline-value">0 / 0</span>
-            </div>
-          </div>
-          <div class="telemetry-strip">
-            <span>
-              <em>Step</em>
-              <strong id="metric-step">0 / 200</strong>
-            </span>
-            <span>
-              <em>Reward</em>
-              <strong id="metric-reward">0.00</strong>
-            </span>
-            <span>
-              <em>Action</em>
-              <strong id="last-action">—</strong>
-            </span>
-            <span>
-              <em>Odor L · R</em>
-              <strong id="odor-totals">—</strong>
-            </span>
-            <label class="field-toggle">
-              <input id="show-fields" type="checkbox" checked />
-              Odor fields
-            </label>
-          </div>
-        </section>
-        <aside class="side-panel details-panel" aria-label="Run details">
-          <h2 id="details-heading">Random agent</h2>
-          <p id="run-description" class="panel-note"></p>
-          <section id="training-curve" hidden>
-            <h3>
-              Training success
-              <small>last 50 episodes</small>
-            </h3>
-            <svg
-              id="curve"
-              viewBox="0 0 300 130"
-              role="img"
-              aria-label="Training success curve"
-            ></svg>
-          </section>
-          <section class="run-evaluation">
-            <h3 id="evaluation-heading">Held-out · study</h3>
-            <table class="eval-table">
-              <thead>
-                <tr>
-                  <th>Policy</th>
-                  <th>Fruit</th>
-                  <th>Poison</th>
-                  <th>Steps</th>
-                </tr>
-              </thead>
-              <tbody id="agent-evaluation"></tbody>
-            </table>
-          </section>
-          <section class="receptors">
-            <h3>
-              Receptor inputs
-              <small>log bar heights</small>
-            </h3>
-            <div id="left-heading" class="sensor-heading">
-              Left
-              <span id="left-value">—</span>
-            </div>
-            <div
-              id="left-receptors"
-              class="receptor-bars"
-              role="img"
-              aria-label="Left antenna"
-            ></div>
-            <div id="right-heading" class="sensor-heading">
-              Right
-              <span id="right-value">—</span>
-            </div>
-            <div
-              id="right-receptors"
-              class="receptor-bars right"
-              role="img"
-              aria-label="Right antenna"
-            ></div>
-          </section>
-          <dl class="episode-details">
-            <dt>Episode seed</dt>
-            <dd id="episode-seed">—</dd>
-            <dt>Limit</dt>
-            <dd id="arena-limit">200 steps</dd>
-            <dt>Rewards</dt>
-            <dd id="arena-reward">+1 / −5 / −0.01</dd>
-          </dl>
-        </aside>
-      </main>
-    </div>
-    <dialog id="results-dialog" class="results-dialog">
-      <div class="dialog-head">
-        <h2>Held-out results</h2>
-        <button data-close="results-dialog" aria-label="Close results">
-          ×
-        </button>
-      </div>
-      <div class="dialog-body">
-        <div class="results-options">
-          <p class="panel-note">5 seeds · 100 episodes per seed · mean ± SD</p>
-          <select id="result-policy" aria-label="Result policy">
-            <option value="ppo_stochastic">Sampled</option>
-            <option value="ppo">Most-likely</option>
+    <header><h1>Fruit-fly navigation</h1></header>
+    <main>
+      <aside aria-label="Agent and environment">
+        <h2>Agent</h2>
+        <div id="agent-list"></div>
+        <label id="run-field" hidden>
+          Saved run
+          <select id="run"></select>
+        </label>
+        <label id="policy-field" hidden>
+          Actions
+          <select id="policy">
+            <option value="false">Sampled</option>
+            <option value="true">Most-likely</option>
           </select>
+        </label>
+        <section class="legend" aria-label="Arena legend">
+          <h2>Environment</h2>
+          <p>
+            <span class="key">●</span>
+            Fruit
+          </p>
+          <p>
+            <span class="key poison">⊠</span>
+            Poison
+          </p>
+          <p>
+            <span class="key">➤</span>
+            Fly &amp; heading
+          </p>
+          <p>
+            <span class="key">● ○</span>
+            Left / right antenna
+          </p>
+          <p id="arena-size"></p>
+          <p id="rewards"></p>
+        </section>
+      </aside>
+      <section class="stage" aria-label="Simulation playback">
+        <div id="error" role="alert" hidden></div>
+        <div class="arena-wrap">
+          <svg
+            id="arena"
+            viewBox="0 0 1000 720"
+            role="img"
+            aria-label="Fly navigation arena: fruit, poison, fly and its path"
+          >
+            <defs>
+              <clipPath id="arena-clip">
+                <rect x="38" y="40" width="924" height="640" />
+              </clipPath>
+            </defs>
+            <rect x="38" y="40" width="924" height="640" class="arena-floor" />
+            <g id="world" clip-path="url(#arena-clip)"></g>
+            <rect x="38" y="40" width="924" height="640" class="arena-border" />
+          </svg>
+          <span id="episode-status" role="status">Loading</span>
+          <div id="arena-loading">Loading episode…</div>
         </div>
-        <div class="table-scroll">
-          <table class="eval-table">
-            <thead>
-              <tr>
-                <th>Agent</th>
-                <th>Fruit</th>
-                <th>Poison</th>
-                <th>Timeout</th>
-                <th>Steps to fruit</th>
-              </tr>
-            </thead>
-            <tbody id="results-table"></tbody>
-          </table>
+        <dl class="telemetry">
+          <div>
+            <dt>Step</dt>
+            <dd id="metric-step">—</dd>
+          </div>
+          <div>
+            <dt>Reward</dt>
+            <dd id="metric-reward">—</dd>
+          </div>
+          <div>
+            <dt>Action</dt>
+            <dd id="last-action">—</dd>
+          </div>
+          <div>
+            <dt>Odor left</dt>
+            <dd id="odor-left">—</dd>
+          </div>
+          <div>
+            <dt>Odor right</dt>
+            <dd id="odor-right">—</dd>
+          </div>
+        </dl>
+        <div class="controls">
+          <button id="play" disabled>Run</button>
+          <button id="step" disabled>Step</button>
+          <button id="restart" disabled>Reset</button>
+          <button id="next" disabled>New episode</button>
+          <label class="speed">
+            Speed
+            <select id="speed" aria-label="Playback speed">
+              <option value="1">1 step/s</option>
+              <option value="5">5 steps/s</option>
+              <option value="10" selected>10 steps/s</option>
+              <option value="20">20 steps/s</option>
+            </select>
+          </label>
         </div>
-        <div class="report-links">
-          <a href="/figures/summary.md">Full report</a>
-          <a href="/figures/learning_curves.png" target="_blank" rel="noopener">
-            Learning curves
-          </a>
-          <a href="/figures/heldout.png" target="_blank" rel="noopener">
-            Held-out figure
-          </a>
-        </div>
-      </div>
-    </dialog>
-    <dialog id="environment-dialog">
-      <div class="dialog-head">
-        <h2>Environment</h2>
-        <button data-close="environment-dialog" aria-label="Close environment">
-          ×
-        </button>
-      </div>
-      <div class="dialog-body">
-        <dl id="environment-details" class="environment-details"></dl>
-      </div>
-    </dialog>
+        <input
+          id="timeline"
+          type="range"
+          min="0"
+          max="1"
+          value="0"
+          aria-label="Episode timeline"
+          disabled
+        />
+      </section>
+    </main>
   </body>
 </html>
