@@ -122,15 +122,9 @@ aside select {
   opacity: 0.7;
 }
 .poison-glyph circle {
-  fill: #8a5cd6;
-  stroke: #d6c2ff;
+  fill: #e8b52b;
+  stroke: #ffe294;
   stroke-width: 2;
-}
-.poison-glyph path {
-  fill: none;
-  stroke: #f4eeff;
-  stroke-width: 2.5;
-  stroke-linecap: round;
 }
 #arena-size {
   margin-top: 24px;
