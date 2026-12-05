@@ -8,6 +8,7 @@ venv/
 dist/
 build/
 *.egg-info/
+<<<<<<< HEAD
 node_modules/
 dashboard/dist/
 *.tsbuildinfo
@@ -16,7 +17,12 @@ dashboard/dist/
 .env
 
 # Training runs, checkpoints and runtime output stay local.
+=======
+
+# Trained runs and their backups are large; data/raw/ (the connectome tables) is committed.
+>>>>>>> 3b5d78364169291ffb520dd16b020dd1963d8864
 data/runs/
+data/snapshots/
 data/runtime/
 *.feather
 
