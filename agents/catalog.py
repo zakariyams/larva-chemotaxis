@@ -1,7 +1,7 @@
 """Agents the dashboard can place in the arena.
 
-``planned`` agents are listed so the comparison structure is visible before the
-connectome policies exist; they cannot be selected yet. All PPO agents share the
+Connectome agents are listed as ``planned`` (visible but not selectable) when the
+Berck et al. (2016) tables are missing from data/raw/berck2016/. All PPO agents share the
 same environment, observations, sensory stage (rl/sensory.py), rewards,
 training budget and evaluation protocol; only the policy network differs.
 """

@@ -13,9 +13,16 @@ dashboard/dist/
 *.tsbuildinfo
 .sites-runtime/
 .pnpm-store/
+.env
 
-# Connectome datasets are large and must remain local.
-*.feather
-data/raw/
+# Training runs, checkpoints and runtime output stay local.
 data/runs/
 data/runtime/
+*.feather
+
+# Raw third-party data: only the bundled Berck et al. (2016) tables are tracked.
+data/raw/*
+!data/raw/berck2016/
+
+# Local working notes (not part of the repository).
+notes/

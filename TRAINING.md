@@ -1,21 +1,28 @@
-# PPO baseline: training and evaluation
+# Training and evaluation
 
-This milestone tests whether the existing navigation task is learnable with a
-conventional policy. It does not implement or download a biological connectome.
-The dashboard keeps training separate from the random-agent arena preview.
+How agents are trained and evaluated: the PPO baseline (MLP), the connectome agents
+(see [Connectome agents](#connectome-agents)), the dashboard workflow, saved
+artifacts and the local API. The dashboard keeps training separate from the
+random-agent arena preview.
+
+Commands below assume an activated virtual environment (see the README for setup on
+Windows, macOS and Linux).
 
 ## Start from the dashboard
 
-1. Install dependencies: `.venv\Scripts\python.exe -m pip install -r requirements.txt`.
+1. Install dependencies: `python -m pip install -r requirements.txt`.
    `requirements-lock.txt` records the exact Windows/Python 3.12 validation environment.
-2. Build the dashboard: `cd dashboard`, `npm run build` (or `pnpm run build`), `cd ..`.
+2. Build the dashboard: `cd dashboard`, `pnpm install`, `pnpm run build`, `cd ..`
+   (`npm install` and `npm run build` also work).
    `start_dashboard.ps1` warns when the build is older than `dashboard/src`.
-3. Run `start_dashboard.ps1` and open `http://127.0.0.1:8000`.
+3. Run `python dashboard_api.py` (on Windows also `.\start_dashboard.ps1`) and open
+   `http://127.0.0.1:8000`.
 
 The dashboard is one screen:
 
-- **Left: agent and runs.** Choose Random or PPO · MLP (Bio and Random connectome are
-  listed as planned). Each run shows its seed, odor input and a color-coded grade.
+- **Left: agent and runs.** Choose Random, PPO · MLP, PPO · Bio connectome or
+  PPO · Random connectome (the connectome agents are shown as planned if the Berck
+  tables are missing from `data/raw/berck2016/`). Each run shows its seed, odor input and a color-coded grade.
   Click a run to load it into the arena and show its details. Hover a run to
   delete it; **Clear all runs** deletes every run and checkpoint.
 - **Center: the arena.** Run, step, new episode, speed, and for trained agents
@@ -54,15 +61,18 @@ episodes is flagged as low confidence.
 
 Run a fresh baseline using the default arena:
 
-```powershell
-.venv\Scripts\python.exe -m experiments.train_ppo --steps 100000 --seed 42 --evaluation-episodes 50
+```bash
+python -m experiments.train_ppo --steps 100000 --seed 42 --evaluation-episodes 50
 ```
+
+Add `--agent ppo_bio` or `--agent ppo_random_graph` to train a connectome agent
+instead of the MLP (`ppo_mlp`, the default).
 
 The command prints a new artifact directory. `--run-dir` is the internal worker
 entry point for an already prepared directory; do not use it on completed runs
 because it would overwrite files. To continue an interrupted or stopped run from its
 last checkpoint, use the dashboard's **Resume** button or
-`.venv\Scripts\python.exe -m experiments.train_ppo --resume --run-dir data\runs\<id>`. Do not run CLI training concurrently with
+`python -m experiments.train_ppo --resume --run-dir data/runs/<id>`. Do not run CLI training concurrently with
 dashboard training; the dashboard's single-worker guard controls API jobs only.
 
 For inference, instantiate `agents.ppo_agent.PPOAgent`, call `load()` on the saved
@@ -180,9 +190,10 @@ CLI runs do not create `worker.log` because stdout remains in the terminal.
 ## Connectome agents
 
 Select **PPO · Bio connectome** or **PPO · Random connectome** on the left, then train
-exactly like the MLP. Both need the Berck et al. (2016) tables in `data/raw/berck2016/`
-(eLife 14859 supplementary files 1 and 2); `python -m experiments.inspect_berck2016`
-checks them against the paper.
+exactly like the MLP. Both use the Berck et al. (2016) tables in `data/raw/berck2016/`
+(eLife 14859 supplementary files 1 and 2, included unmodified under CC BY 4.0; see
+[`data/raw/berck2016/README.md`](data/raw/berck2016/README.md));
+`python -m experiments.inspect_berck2016` checks them against the paper.
 
 Only the actor differs between agents. Environment, observations, log-odor sensory
 stage, critic (64x64 Tanh MLP), rewards, PPO settings, budgets and evaluation are
@@ -215,8 +226,8 @@ left/right separation. A side-preserving shuffle is the natural next control.
 
 In the dashboard, train seeds `0, 1, 2` with odor input **Both**. From the command line:
 
-```powershell
-.venv\Scripts\python.exe -m experiments.compare_sensory --seeds 0 1 2
+```bash
+python -m experiments.compare_sensory --seeds 0 1 2
 ```
 
 This trains raw-odor and log-odor runs on the same seeds (about 1.5 minutes each),
@@ -234,7 +245,7 @@ prints a comparison and writes `data/runtime/sensory_comparison.json`.
 | `DELETE /api/training/runs/{id}` | Delete one inactive run and its files |
 | `DELETE /api/training/runs` | Delete all runs (refused while one is active) |
 | `GET /api/training/runs/{id}/curve` | Rolling training success/reward, downsampled |
-| `GET /api/agents` | Agent catalog, including planned connectome agents |
+| `GET /api/agents` | Agent catalog (connectome agents show as planned when their data is missing) |
 | `POST /api/sessions/{id}/agent` | Drive the arena with `random` or a saved run (`kind`, `run_id`, `deterministic`) |
 
 Starting another API worker while an active run is observed returns 409, including
@@ -244,22 +255,24 @@ return 422; missing dependencies return 503. The server remains local-only.
 
 ## Validation
 
-```powershell
-.venv\Scripts\python.exe -m pytest -q
+```bash
+python -m pytest -q
 cd dashboard
 pnpm run build
 ```
 
-Tests exercise actual PPO updates, checkpoint reload and actions, paired evaluation
-seeds, cancellation, rejection of position-debug training, API validation,
-artifact access, interrupted-run handling and the one-worker constraint.
-Existing environment/dashboard tests remain part of the suite.
+The 47 tests exercise actual PPO updates, checkpoint reload, resume and actions,
+paired evaluation seeds, cancellation, rejection of position-debug training, API
+validation, artifact access, interrupted-run handling, the one-worker constraint,
+the Berck data counts, the shuffle's guarantees and Dale's law surviving training.
+Environment and dashboard tests are part of the suite.
 
 ## References
 
 - [Stable-Baselines3 PPO 2.7.0 API](https://stable-baselines3.readthedocs.io/en/v2.7.0/modules/ppo.html)
-- [Project research context](HANDOFF.md)
+- [Results and design notes](explanation.md)
 
-The next research milestone is a documented Winding 2023 bilateral ORN/LN/PN
-subgraph and input/output mapping, followed by biological and degree-preserving
-randomized policies. No connectome files are needed for this baseline.
+Open research steps (a stronger steering signal for the connectome agents, more
+seeds at long budgets, a side-preserving shuffle, a reserved final test set and the
+larger Winding et al. 2023 and adult male CNS connectomes) are listed in
+[explanation.md, section 7](explanation.md#7-whats-next).

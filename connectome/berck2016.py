@@ -3,8 +3,8 @@
 Source: Berck, Khandelwal et al. "The wiring diagram of a glomerular olfactory
 system", eLife 5:e14859 (2016), https://doi.org/10.7554/eLife.14859, CC BY 4.0.
 Supplementary files 1 and 2 are the left and right antennal-lobe adjacency
-matrices. Download them from https://elifesciences.org/articles/14859/figures
-into data/raw/berck2016/ (git-ignored).
+matrices. They are included unmodified in data/raw/berck2016/ (see the README
+there); the originals are at https://elifesciences.org/articles/14859/figures.
 
 Matrix orientation (verified): rows are presynaptic, columns postsynaptic; each
 entry counts synapses. Example: 42a ORN -> 42a PN has 117 (left) / 120 (right)

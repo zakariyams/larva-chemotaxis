@@ -1,6 +1,6 @@
 # Fruit-fly navigation with reinforcement learning — what we did and what we found
 
-*Status as of 12 September 2026. All numbers below come from saved runs in `data/runs/` unless marked otherwise.*
+*Status as of 12 September 2026. All numbers below come from saved runs in `data/runs/` unless marked otherwise (those run folders stay on the training machine and are not part of the repository).*
 
 ---
 
@@ -80,7 +80,7 @@ The first 100k-step MLP run scored **6% success on held-out episodes — exactly
 
 ### Testing fixes (before touching the code)
 
-PyTorch was not available in the analysis sandbox, so I re-implemented PPO in numpy with the same settings and verified its gradients numerically (error 1.3·10⁻⁷). Success on 200 held-out episodes per seed, 100k steps:
+PyTorch was not available in the environment used for this diagnosis, so PPO was re-implemented in NumPy with the same settings and its gradients were checked numerically (error 1.3·10⁻⁷). That one-off script is not part of this repository; the fix was then confirmed with the real training code (see below). Success on 200 held-out episodes per seed, 100k steps:
 
 | Input to the network | Seeds | Most-likely (mean) | Sampled (mean) |
 |---|---|---|---|
@@ -245,7 +245,7 @@ To test the "too little training" explanation, the Bio agent (seed 0, log odor) 
   - Right: train one or many seeds at once (raw, log or both), live learning curve against the random baseline, held-out results.
   - Environment settings (arena size, odor decay, noise, rewards…) in a slide-out drawer.
 - **Reliability fixes along the way:** two dashboard servers no longer stop each other's runs; saving status files retries when Windows briefly locks a file (this had failed a run); the start script warns when the web build is out of date.
-- **Tests:** 37 automated tests passing at the last full run (real PPO training, checkpoint reloading, grading, batches, connectome data counts), plus 6 new connectome-agent tests (the shuffle's guarantees, Dale's law surviving training, Bio/Random training and replay) to be run next.
+- **Tests:** 47 automated tests (real PPO training, checkpoint reloading and resuming, grading, batches, connectome data counts, the shuffle's guarantees, Dale's law surviving training, Bio/Random training and replay).
 
 ---
 
@@ -264,27 +264,31 @@ To test the "too little training" explanation, the Bio agent (seed 0, log odor) 
 
 ## 8. How to reproduce
 
-```powershell
+Inside an activated virtual environment (setup for Windows, macOS and Linux is in the README):
+
+```bash
 # setup (once)
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-cd dashboard; npm install; npm run build; cd ..
+python -m pip install -r requirements.txt
+cd dashboard
+pnpm install
+pnpm run build
+cd ..
 
 # checks
-.venv\Scripts\python.exe -m pytest -q
-.venv\Scripts\python.exe -m experiments.inspect_berck2016      # connectome data vs paper
+python -m pytest -q
+python -m experiments.inspect_berck2016      # connectome data vs paper
 
 # run the dashboard
-.\start_dashboard.ps1                                           # http://127.0.0.1:8000
+python dashboard_api.py                      # http://127.0.0.1:8000
 
 # command-line training
-.venv\Scripts\python.exe -m experiments.train_ppo --agent ppo_bio --seed 0 --steps 100000
-.venv\Scripts\python.exe -m experiments.compare_sensory --seeds 0 1 2   # raw vs log odor, MLP
+python -m experiments.train_ppo --agent ppo_bio --seed 0 --steps 100000
+python -m experiments.compare_sensory --seeds 0 1 2   # raw vs log odor, MLP
 ```
 
-The connectome tables must be downloaded once from the eLife article's *Figures and data → Additional files* into `data/raw/berck2016/`.
+The connectome tables (Berck et al. 2016, CC BY 4.0) are included unmodified in `data/raw/berck2016/`.
 
-**Key files:** `environment/` (arena), `rl/ppo_training.py` (training and evaluation), `rl/sensory.py` (log stage), `rl/grading.py` (grades), `connectome/berck2016.py` (data loader), `connectome/graph.py` and `connectome/randomize.py` (graphs), `connectome/policy.py` (connectome network), `dashboard/` (UI). Details: `TRAINING.md`, `HANDOFF.md`.
+**Key files:** `environment/` (arena), `rl/ppo_training.py` (training and evaluation), `rl/sensory.py` (log stage), `rl/grading.py` (grades), `connectome/berck2016.py` (data loader), `connectome/graph.py` and `connectome/randomize.py` (graphs), `connectome/policy.py` (connectome network), `dashboard/` (UI). Details: `TRAINING.md`.
 
 ---
 
@@ -292,7 +296,7 @@ The connectome tables must be downloaded once from the eLife article's *Figures 
 
 - Berck ME, Khandelwal A, et al. (2016). The wiring diagram of a glomerular olfactory system. *eLife* 5:e14859. https://doi.org/10.7554/eLife.14859
 - Winding M, et al. (2023). The connectome of an insect brain. *Science* 379:eadd9330. https://doi.org/10.1126/science.add9330
-- Sexual dimorphism in the complete connectome of the *Drosophila* male central nervous system (2026). *Cell*. https://doi.org/10.1016/j.cell.2026.08.015
+- Berg S, et al. (2026). Sexual dimorphism in the complete *Drosophila* male central nervous system connectome. *Cell* 189(18):5504–5526.e15. https://doi.org/10.1016/j.cell.2026.08.015
 - Liu WW, Wilson RI (2013). Glutamate is an inhibitory neurotransmitter in the *Drosophila* olfactory system. *PNAS* 110:10294–10299.
 - Maslov S, Sneppen K (2002). Specificity and stability in topology of protein networks. *Science* 296:910–913. (degree-preserving edge swaps)
 - Schulman J, et al. (2017). Proximal Policy Optimization Algorithms. arXiv:1707.06347.
