@@ -1,4 +1,4 @@
-﻿"""Check the running dashboard and optionally refresh its README screenshots."""
+"""Check the running dashboard and optionally refresh its README screenshots."""
 import argparse
 from pathlib import Path
 

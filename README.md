@@ -1,4 +1,4 @@
-﻿# Fruit-fly odor navigation
+# Fruit-fly odor navigation
 
 Can fruit-fly brain wiring help an agent learn to find food? This project compares
 PPO with biological wiring, shuffled wiring, and a standard neural network (MLP),
