@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 import argparse
+from typing import NamedTuple
 
 import numpy as np
 
+from agents.base_agent import BaseAgent
 from experiments.plotting import AGENT_STYLE, GRID, INK, INK_2, SURFACE, percent_axis, save_figure, style_axes
 from rl.config import AGENT_LABELS, AGENTS
-from rl.evaluation import RANDOM, SAMPLED
+from rl.evaluation import INFORMED_RULE, ODOR_RULE, RANDOM, REFERENCE_LABELS, SAMPLED
 from rl.storage import RESULTS, load_runs, read_json
 
 OUT = RESULTS / "figures"
@@ -20,8 +22,17 @@ RULE_COLOR = "#8a8984"   # neutral gray for the hand-coded references
 
 # Trajectories
 
+class Player(NamedTuple):
+    """One column of the trajectory figure."""
+    label: str
+    color: str
+    dash: object            # matplotlib line style
+    agent: BaseAgent
+    run: dict | None        # the saved run of a learned agent; None for the rules
+
+
 def trajectory_agents(experiment: str, seed: int):
-    """The arena of ``experiment`` at this seed, and (label, color, linestyle, agent, run) per column:
+    """The arena of ``experiment`` at this seed, and one Player per column:
     both rules, then each learned agent's default-setting run with sampled actions."""
     from agents import InformedFollowAgent, OdorFollowAgent, TrainedAgent
     from environment import FruitEnv, env_config_from_dict
@@ -31,79 +42,33 @@ def trajectory_agents(experiment: str, seed: int):
     if not runs:
         raise SystemExit(f"No completed default-setting runs in {experiment!r} for seed {seed}.")
     config = env_config_from_dict(read_json(next(iter(runs.values()))["directory"] / "config.json")["environment"])
-    columns = [("Odor rule", RULE_COLOR, (0, (4, 2)), OdorFollowAgent(), None),
-               ("Informed rule", RULE_COLOR, "-", InformedFollowAgent.for_env(FruitEnv(config)), None)]
+    players = [Player(REFERENCE_LABELS[ODOR_RULE], RULE_COLOR, (0, (4, 2)), OdorFollowAgent(), None),
+               Player(REFERENCE_LABELS[INFORMED_RULE], RULE_COLOR, "-",
+                      InformedFollowAgent.for_env(FruitEnv(config)), None)]
     for agent in AGENTS:
         if agent in runs:
             color, dash = AGENT_STYLE[agent]
             trained = TrainedAgent.load(runs[agent]["directory"] / "model.zip", agent, deterministic=False)
-            columns.append((AGENT_LABELS[agent], color, dash, trained, runs[agent]))
-    return config, columns
+            players.append(Player(AGENT_LABELS[agent], color, dash, trained, runs[agent]))
+    return config, players
 
 
 def trajectories(experiment: str, seed: int, count: int) -> None:
     """Report Figure 3: the first ``count`` test episodes of one seed for every agent."""
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Circle
-    from environment import FruitEnv
-    from rl.evaluation import evaluation_seed, run_episode
 
     config, players = trajectory_agents(experiment, seed)
-    env = FruitEnv(config)
-    first_run = next(p[4] for p in players if p[4])
-    episodes = read_json(first_run["directory"] / "evaluation.json")["summary"][RANDOM]["episodes"]
-
-    # Every agent plays the seed's first test episodes, unselected, with rl.evaluation.run_episode,
-    # the function that scored them, so each path is exactly an episode in evaluation.json.
-    results = []
-    for index in range(min(count, episodes)):   # the first test episodes: no selection by outcome
-        eval_seed = evaluation_seed(seed, index)
-        row = []
-        for label, _, _, agent, run in players:
-            result = run_episode(env, agent, eval_seed, trace=True)
-            result["outcome"] = "fruit" if result["success"] else "poison" if result["poisoned"] else "timeout"
-            if run is not None:   # the replay must be exactly the scored episode
-                recorded = next(e for e in read_json(run["directory"] / "evaluation.json")["episodes"]
-                                if e["policy"] == SAMPLED and e["seed"] == eval_seed)
-                assert (recorded["steps"], recorded["success"]) == (result["steps"], result["success"]), \
-                    f"{label}: replay differs from the evaluation of episode {index}"
-            row.append(result)
-        results.append((index, row))
-    env.close()
-
+    results = replay_episodes(config, players, seed, count)
     columns = len(players)
     fig, axes = plt.subplots(len(results), columns, figsize=(2.05 * columns, 2.35 * len(results) + 0.7),
                              squeeze=False)
     fig.patch.set_facecolor(SURFACE)
-    width, height, radius = config.arena_width, config.arena_height, config.fruit_radius
     for r, (index, row) in enumerate(results):
-        for c, ((label, color, dash, _, _), result) in enumerate(zip(players, row)):
+        for c, (player, result) in enumerate(zip(players, row, strict=True)):
             ax = axes[r][c]
-            ax.set_facecolor(SURFACE)
-            ax.set_xlim(0, width)
-            ax.set_ylim(0, height)
-            ax.set_aspect("equal")
-            ax.set_xticks([])
-            ax.set_yticks([])
-            for spine in ax.spines.values():
-                spine.set_color(GRID)
-            ax.add_patch(Circle(result["fruit"], radius, facecolor="none", edgecolor=INK, linewidth=1.4, zorder=2))
-            ax.annotate("fruit", result["fruit"], xytext=(0, 9), textcoords="offset points", ha="center",
-                        fontsize=6.5, color=INK)
-            if result["poison"] is not None:
-                ax.add_patch(Circle(result["poison"], radius, facecolor="none", edgecolor=INK_2, hatch="xxxx",
-                                    linewidth=1.0, zorder=2))
-                ax.annotate("poison", result["poison"], xytext=(0, 9), textcoords="offset points", ha="center",
-                            fontsize=6.5, color=INK_2)
-            path = result["path"]
-            ax.plot(path[:, 0], path[:, 1], color=color, linestyle=dash, linewidth=1.5, zorder=3)
-            ax.scatter(*path[0], s=22, facecolor=SURFACE, edgecolor=INK, linewidth=1.1, zorder=4)
-            ax.scatter(*path[-1], s=22, color=color, marker="o" if result["outcome"] == "fruit" else "X", zorder=4)
-            outcome = {"fruit": f"fruit, {result['steps']} steps", "poison": f"poison, {result['steps']} steps",
-                       "timeout": "timeout (200 steps)"}[result["outcome"]]
-            ax.set_xlabel(outcome, fontsize=7.5, color=INK_2, labelpad=2)
+            draw_episode(ax, config, player, result)
             if r == 0:
-                ax.set_title(label, fontsize=8.5, color=INK, pad=4)
+                ax.set_title(player.label, fontsize=8.5, color=INK, pad=4)
             if c == 0:
                 ax.set_ylabel(f"test episode {index}", fontsize=8, color=INK)
     fig.text(0.01, 0.01, f"The first {len(results)} held-out test episodes of seed {seed}, unselected; each row has "
@@ -115,8 +80,69 @@ def trajectories(experiment: str, seed: int, count: int) -> None:
     path = OUT / f"trajectories_{experiment}_seed{seed}.png"
     save_figure(fig, path)
     for index, row in results:
-        print(f"episode {index}: " + ", ".join(f"{p[0]}={res['outcome']}" for p, res in zip(players, row)))
+        print(f"episode {index}: "
+              + ", ".join(f"{player.label}={result['outcome']}" for player, result in zip(players, row, strict=True)))
     print(f"Written to {path}")
+
+
+def replay_episodes(config, players: list[Player], seed: int, count: int) -> list[tuple[int, list[dict]]]:
+    """Every player on the seed's first ``count`` test episodes, unselected: (episode index, one result per player).
+
+    Each episode is played with rl.evaluation.run_episode, the function that scored it, and a
+    learned agent's replay must match its evaluation.json, so each path is exactly a scored episode."""
+    from environment import FruitEnv
+    from rl.evaluation import evaluation_seed, run_episode
+
+    env = FruitEnv(config)
+    first_run = next(player.run for player in players if player.run)
+    episodes = read_json(first_run["directory"] / "evaluation.json")["summary"][RANDOM]["episodes"]
+    results = []
+    for index in range(min(count, episodes)):   # the first test episodes: no selection by outcome
+        eval_seed = evaluation_seed(seed, index)
+        row = []
+        for player in players:
+            result = run_episode(env, player.agent, eval_seed, trace=True)
+            result["outcome"] = "fruit" if result["success"] else "poison" if result["poisoned"] else "timeout"
+            if player.run is not None:   # the replay must be exactly the scored episode
+                recorded = next(e for e in read_json(player.run["directory"] / "evaluation.json")["episodes"]
+                                if e["policy"] == SAMPLED and e["seed"] == eval_seed)
+                assert (recorded["steps"], recorded["success"]) == (result["steps"], result["success"]), \
+                    f"{player.label}: replay differs from the evaluation of episode {index}"
+            row.append(result)
+        results.append((index, row))
+    env.close()
+    return results
+
+
+def draw_episode(ax, config, player: Player, result: dict) -> None:
+    """One cell: the arena with fruit and poison, and the player's path from its start (open circle)
+    to its end (dot: fruit reached; cross: poison or timeout)."""
+    from matplotlib.patches import Circle
+
+    ax.set_facecolor(SURFACE)
+    ax.set_xlim(0, config.arena_width)
+    ax.set_ylim(0, config.arena_height)
+    ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for spine in ax.spines.values():
+        spine.set_color(GRID)
+    radius = config.fruit_radius
+    ax.add_patch(Circle(result["fruit"], radius, facecolor="none", edgecolor=INK, linewidth=1.4, zorder=2))
+    ax.annotate("fruit", result["fruit"], xytext=(0, 9), textcoords="offset points", ha="center",
+                fontsize=6.5, color=INK)
+    if result["poison"] is not None:
+        ax.add_patch(Circle(result["poison"], radius, facecolor="none", edgecolor=INK_2, hatch="xxxx",
+                            linewidth=1.0, zorder=2))
+        ax.annotate("poison", result["poison"], xytext=(0, 9), textcoords="offset points", ha="center",
+                    fontsize=6.5, color=INK_2)
+    path = result["path"]
+    ax.plot(path[:, 0], path[:, 1], color=player.color, linestyle=player.dash, linewidth=1.5, zorder=3)
+    ax.scatter(*path[0], s=22, facecolor=SURFACE, edgecolor=INK, linewidth=1.1, zorder=4)
+    ax.scatter(*path[-1], s=22, color=player.color, marker="o" if result["outcome"] == "fruit" else "X", zorder=4)
+    outcome = {"fruit": f"fruit, {result['steps']} steps", "poison": f"poison, {result['steps']} steps",
+               "timeout": "timeout (200 steps)"}[result["outcome"]]
+    ax.set_xlabel(outcome, fontsize=7.5, color=INK_2, labelpad=2)
 
 
 # Tuning
@@ -137,30 +163,17 @@ def tuning() -> None:
     defaults = TrainingConfig()
     fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.9), sharex=True, sharey=True)
     fig.patch.set_facecolor(SURFACE)
-    for ax, (name, parameter, title) in zip(axes, panels):
+    for ax, (name, parameter, title) in zip(axes, panels, strict=True):
         search = SEARCHES[name]
         trials = sample_trials(search)
         table, _ = tune.scores(search)
         ranking = read_json(RESULTS / search.label / "ranking.json")
+        # Each trial's learning rate: its sampled value, or the default where the trial keeps it.
+        rates = [overrides.get(parameter, getattr(defaults, parameter)) for overrides in trials]
         style_axes(ax)
         ax.set_xscale("log")
-        offsets = {agent: shift for agent, shift in zip(search.agents, (0.96, 1.04) if len(search.agents) > 1 else (1,))}
-        for agent in search.agents:
-            color = AGENT_STYLE[agent][0]
-            for trial, overrides in enumerate(trials):
-                values = table[trial][agent]
-                if not values:
-                    continue
-                x = overrides.get(parameter, getattr(defaults, parameter)) * offsets[agent]
-                ax.scatter([x] * len(values), values, s=12, color=color, alpha=0.35, linewidth=0, zorder=2)
-                ax.scatter(x, np.mean(values), s=38, color=color, edgecolor=SURFACE, linewidth=1.0, zorder=3,
-                           label=AGENT_LABELS[agent] if trial == 0 else None)
-        for trial, text in ((0, "default"), (ranking["winner"], "selected")):
-            x = trials[trial].get(parameter, getattr(defaults, parameter))
-            score = next(r["score"] for r in ranking["ranking"] if r["trial"] == trial)
-            ax.annotate(text if trial != 0 or ranking["winner"] != 0 else "default = selected", (x, score),
-                        xytext=(0, 12 if text == "selected" else -16), textcoords="offset points", ha="center",
-                        fontsize=7.5, color=INK, arrowprops={"arrowstyle": "-", "color": INK_2, "linewidth": 0.6})
+        plot_trial_scores(ax, search, table, rates)
+        mark_selection(ax, ranking, rates)
         ax.set_ylim(-0.03, 1.05)
         ax.set_xlim(2.5e-5, 4e-3)   # the shared search range, so panels compare directly
         ax.xaxis.set_minor_formatter(plt.NullFormatter())
@@ -178,6 +191,34 @@ def tuning() -> None:
     path = OUT / "tuning_learning_rate.png"
     save_figure(fig, path)
     print(f"Written to {path}")
+
+
+def plot_trial_scores(ax, search, table: dict, rates: list[float]) -> None:
+    """Each trial's validation fruit rates (small dots: seeds, large dot: their mean) at its learning rate.
+
+    The two agents of a joint search are drawn slightly apart so their dots do not overlap."""
+    offsets = dict(zip(search.agents, (0.96, 1.04) if len(search.agents) > 1 else (1,), strict=True))
+    for agent in search.agents:
+        color = AGENT_STYLE[agent][0]
+        for trial, rate in enumerate(rates):
+            values = table[trial][agent]
+            if not values:
+                continue
+            x = rate * offsets[agent]
+            ax.scatter([x] * len(values), values, s=12, color=color, alpha=0.35, linewidth=0, zorder=2)
+            ax.scatter(x, np.mean(values), s=38, color=color, edgecolor=SURFACE, linewidth=1.0, zorder=3,
+                       label=AGENT_LABELS[agent] if trial == 0 else None)
+
+
+def mark_selection(ax, ranking: dict, rates: list[float]) -> None:
+    """Label the default (trial 0) and the selected trial at their score."""
+    winner = ranking["winner"]
+    for trial, text in ((0, "default"), (winner, "selected")):
+        score = next(r["score"] for r in ranking["ranking"] if r["trial"] == trial)
+        label = "default = selected" if trial == 0 and winner == 0 else text
+        ax.annotate(label, (rates[trial], score), xytext=(0, 12 if text == "selected" else -16),
+                    textcoords="offset points", ha="center", fontsize=7.5, color=INK,
+                    arrowprops={"arrowstyle": "-", "color": INK_2, "linewidth": 0.6})
 
 
 def main() -> None:
