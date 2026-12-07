@@ -8,7 +8,7 @@ episodes.csv, saves model.zip, and writes the held-out evaluation
 
 Training is single-threaded on the CPU so that a run is reproducible: the same
 config.json gives the same training episodes and the same evaluation
-(experiments/verify_reproduction.py checks this against the saved runs).
+(tests/test_training.py checks this for a short DQN run).
 
 Long runs save a checkpoint every ``checkpoint_every`` steps. An interrupted run
 can be resumed from it (``experiments.train --resume``); the resumed part uses a

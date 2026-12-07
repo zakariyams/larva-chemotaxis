@@ -21,7 +21,7 @@ def main():
     fig, axes = plt.subplots(1, 3, figsize=(13, 5.4))
     fig.subplots_adjust(left=.04, right=.99, bottom=.20, top=.80, wspace=.20)
     summary = {"seed": 100, "episodes_per_agent": 30, "agents": {}}
-    for ax, (agent, label) in zip(axes, agents):
+    for ax, (agent, label) in zip(axes, agents, strict=True):
         episodes = []
         for episode in range(30):
             with urlopen(f"http://127.0.0.1:8000/api/replay?agent={agent}&seed=100&episode={episode}") as response:
@@ -35,7 +35,7 @@ def main():
         }
         demo = episodes[0]
         frames = demo["frames"]
-        xs, ys = zip(*(f["agent_position"] for f in frames))
+        xs, ys = zip(*(f["agent_position"] for f in frames), strict=True)
         ax.plot(xs, ys, color="#3b63b8", linewidth=2, label="Path")
         ax.scatter(xs[0], ys[0], marker="o", color="#3b63b8", s=35, label="Start", zorder=4)
         ax.scatter(xs[-1], ys[-1], marker="x", color="#172442", s=45, label="End", zorder=4)

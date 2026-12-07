@@ -102,7 +102,7 @@ def test_sensor_geometry_and_noise_are_seeded_and_bounded():
     first = field.read(np.array([1.0, 1.0]), 0.3, sources, np.random.default_rng(7))
     second = field.read(np.array([1.0, 1.0]), 0.3, sources, np.random.default_rng(7))
     np.testing.assert_array_equal(first, second)
-    assert first.shape == (6,) and np.all((0.0 <= first) & (first <= 1.0))
+    assert first.shape == (6,) and np.all((first >= 0.0) & (first <= 1.0))
 
 
 @pytest.mark.parametrize("similarity", [0.0, 0.5, 0.8, 0.95, 1.0])

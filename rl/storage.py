@@ -105,6 +105,12 @@ def load_runs() -> list[dict]:
     return sorted(runs, key=lambda run: (run["experiment"], run["agent"], run["seed"] or 0, run["created"]))
 
 
+# Windows API values used by process_alive.
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+ERROR_INVALID_PARAMETER = 87   # what OpenProcess reports for a process id that does not exist
+STILL_ACTIVE = 259             # the exit code GetExitCodeProcess reports while the process runs
+
+
 def process_alive(pid: int | None) -> bool:
     """Whether a training worker process still runs; "access denied" counts as alive."""
     if pid is None:
@@ -120,12 +126,12 @@ def process_alive(pid: int | None) -> bool:
         kernel.GetExitCodeProcess.restype = wintypes.BOOL
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         kernel.CloseHandle.restype = wintypes.BOOL
-        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        handle = kernel.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
-            return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: no such process
+            return ctypes.get_last_error() != ERROR_INVALID_PARAMETER   # no such process
         try:
             code = wintypes.DWORD()
-            return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
+            return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == STILL_ACTIVE
         finally:
             kernel.CloseHandle(handle)
     try:
