@@ -1,0 +1,63 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it as below. If you use the connectome
+  agents, please also cite Berck et al. (2016), the source of the connectivity data.
+type: software
+title: "fruit_fly: odor-navigation reinforcement learning with the larval Drosophila olfactory connectome"
+abstract: >-
+  A Gymnasium environment in which a memoryless simulated fly must find a fruit
+  and avoid a poison by smell, with 21 receptor channels on each side of its
+  head. PPO agents whose actor is the larval Drosophila antennal-lobe circuit
+  (Berck et al. 2016), a degree-preserving shuffle of that circuit, or a
+  conventional MLP are compared with a DQN agent, a random agent and two
+  hand-coded rules.
+authors:
+  - given-names: Yoseph
+    alias: Yoosseph
+  - given-names: Zakariya
+    alias: zakariyams
+  - given-names: Mohammad
+    alias: mowaab
+repository-code: "https://github.com/Yoosseph/fruit_fly"
+license: MIT
+keywords:
+  - reinforcement learning
+  - connectome
+  - Drosophila
+  - olfaction
+  - PPO
+  - DQN
+  - Gymnasium
+references:
+  - type: article
+    title: "The wiring diagram of a glomerular olfactory system"
+    authors:
+      - family-names: Berck
+        given-names: Matthew E.
+      - family-names: Khandelwal
+        given-names: Avinash
+      - family-names: Claus
+        given-names: Lindsey
+      - family-names: Hernandez-Nunez
+        given-names: Luis
+      - family-names: Si
+        given-names: Guangwei
+      - family-names: Tabone
+        given-names: Christopher J.
+      - family-names: Li
+        given-names: Feng
+      - family-names: Truman
+        given-names: James W.
+      - family-names: Fetter
+        given-names: Rick D.
+      - family-names: Louis
+        given-names: Matthieu
+      - family-names: Samuel
+        given-names: Aravinthan D. T.
+      - family-names: Cardona
+        given-names: Albert
+    journal: eLife
+    volume: 5
+    year: 2016
+    doi: 10.7554/eLife.14859
+    license: CC-BY-4.0

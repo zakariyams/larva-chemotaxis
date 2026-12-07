@@ -57,6 +57,31 @@ Code: `environment/` simulates smells and movement; `connectome/` builds the
 biological network; `agents/` chooses actions; `rl/` and `experiments/` train and
 evaluate; `dashboard/` displays episodes. Tests: `.venv\Scripts\python.exe -m pytest`.
 
-Student group YZM: Mohammad Abbas, Yoseph Naoom, Zakariya Mohamed Shafe.
-Connectivity: [Berck et al. (2016)](https://doi.org/10.7554/eLife.14859), CC BY 4.0.
-Odor profiles are synthetic.
+## Data and attribution
+
+The connectivity tables in [`data/raw/berck2016/`](data/raw/berck2016/README.md) are
+supplementary files 1 and 2 of Berck ME, Khandelwal A, et al. (2016), *The wiring
+diagram of a glomerular olfactory system*, eLife 5:e14859,
+<https://doi.org/10.7554/eLife.14859>. © 2016 Berck et al., licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files are included
+unmodified; [their README](data/raw/berck2016/README.md) describes how they are
+processed when loaded. The original authors do not endorse this project. The fruit
+and poison odor profiles are synthetic.
+
+## Citing
+
+If you use this code, please cite it with the "Cite this repository" button
+([CITATION.cff](CITATION.cff)), and cite Berck et al. (2016) for the connectome data.
+
+## Authors
+
+- Yoseph ([@Yoosseph](https://github.com/Yoosseph))
+- Zakariya ([@zakariyams](https://github.com/zakariyams))
+- Mohammad ([@mowaab](https://github.com/mowaab))
+
+Built as the final project of a reinforcement learning course (student group YZM).
+
+## License
+
+The code and documentation are released under the [MIT License](LICENSE). The
+connectome data in `data/raw/berck2016/` keep their original CC BY 4.0 license.

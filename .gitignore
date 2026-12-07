@@ -8,8 +8,23 @@ venv/
 dist/
 build/
 *.egg-info/
+.env
 
-# Trained runs and their backups are large; data/raw/ (the connectome tables) is committed.
+# Node/pnpm leftovers from the old TypeScript dashboard.
+node_modules/
+*.tsbuildinfo
+.pnpm-store/
+.sites-runtime/
+
+# Trained runs, snapshots and runtime output are large and stay local.
 data/runs/
 data/snapshots/
 data/runtime/
+*.feather
+
+# Raw third-party data: only the bundled Berck et al. (2016) tables are tracked.
+data/raw/*
+!data/raw/berck2016/
+
+# Local working notes (not part of the repository).
+notes/
