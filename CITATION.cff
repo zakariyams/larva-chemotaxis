@@ -5,17 +5,19 @@ message: >-
 type: software
 title: "fruit_fly: odor-navigation reinforcement learning with the larval Drosophila olfactory connectome"
 abstract: >-
-  A Gymnasium environment in which a simulated fly finds fruit by smell with two
-  odor sensors, and PPO agents whose policy network is a conventional MLP, the
-  larval Drosophila antennal-lobe circuit (Berck et al. 2016), or a
-  degree-preserving shuffle of that circuit. Includes a local dashboard for
-  configuring the arena, training agents and replaying them.
+  A Gymnasium environment in which a memoryless simulated fly must find a fruit
+  and avoid a poison by smell, with 21 receptor channels on each side of its
+  head. PPO agents whose actor is the larval Drosophila antennal-lobe circuit
+  (Berck et al. 2016), a degree-preserving shuffle of that circuit, or a
+  conventional MLP are compared with a DQN agent, a random agent and two
+  hand-coded rules.
 authors:
   - given-names: Yoseph
     alias: Yoosseph
   - given-names: Zakariya
     alias: zakariyams
   - given-names: Mohammad
+    alias: mowaab
 repository-code: "https://github.com/Yoosseph/fruit_fly"
 license: MIT
 keywords:
@@ -24,6 +26,7 @@ keywords:
   - Drosophila
   - olfaction
   - PPO
+  - DQN
   - Gymnasium
 references:
   - type: article

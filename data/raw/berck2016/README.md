@@ -25,13 +25,12 @@ do not endorse this project.
 
 The files themselves are untouched. When loading them, `connectome/berck2016.py`
 and `connectome/graph.py` merge split dendrite/axon compartments, join the left
-and right lobes into one circuit, keep the 140 core antennal-lobe neurons, add
-excitatory/inhibitory signs from the paper and convert synapse counts into
-initial connection weights. The full list of steps is in
-[`explanation.md`](../../../explanation.md) ("From the published data to our network").
+and right lobes into one circuit, keep the 140 core antennal-lobe neurons and add
+excitatory/inhibitory signs from the paper. `connectome/policy.py` then starts each
+connection at its share of the target neuron's synaptic input.
 
-To check the files against the paper, run:
+To check the files against the neuron and synapse counts reported in the paper, run:
 
 ```bash
-python -m experiments.inspect_berck2016
+python -m pytest tests/test_berck2016.py
 ```

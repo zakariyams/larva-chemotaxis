@@ -1,15 +1,5 @@
 numpy>=1.26,<3
 gymnasium>=1.0,<2
-<<<<<<< HEAD
-# pygame 2.6 has no wheels for Python 3.14; pygame-ce is a drop-in replacement (same `import pygame`).
-pygame>=2.5,<3; python_version < "3.14"
-pygame-ce>=2.5,<3; python_version >= "3.14"
-pytest>=8,<10
-fastapi>=0.116,<1
-uvicorn>=0.35,<1
-httpx>=0.28,<1
-=======
->>>>>>> 3b5d78364169291ffb520dd16b020dd1963d8864
 stable-baselines3==2.7.1
 matplotlib>=3.8,<4
 openpyxl>=3.1,<4

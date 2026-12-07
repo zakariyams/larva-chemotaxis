@@ -8,19 +8,15 @@ venv/
 dist/
 build/
 *.egg-info/
-<<<<<<< HEAD
-node_modules/
-dashboard/dist/
-*.tsbuildinfo
-.sites-runtime/
-.pnpm-store/
 .env
 
-# Training runs, checkpoints and runtime output stay local.
-=======
+# Node/pnpm leftovers from the old TypeScript dashboard.
+node_modules/
+*.tsbuildinfo
+.pnpm-store/
+.sites-runtime/
 
-# Trained runs and their backups are large; data/raw/ (the connectome tables) is committed.
->>>>>>> 3b5d78364169291ffb520dd16b020dd1963d8864
+# Trained runs, snapshots and runtime output are large and stay local.
 data/runs/
 data/snapshots/
 data/runtime/
