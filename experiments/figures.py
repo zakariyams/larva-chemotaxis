@@ -9,7 +9,8 @@ import argparse
 
 import numpy as np
 
-from experiments.results import AGENT_NAMES, AGENT_STYLE, GRID, INK, INK_2, SURFACE, style_axes
+from experiments.plotting import AGENT_STYLE, GRID, INK, INK_2, SURFACE, percent_axis, save_figure, style_axes
+from experiments.results import AGENT_NAMES
 from rl.evaluation import RANDOM, SAMPLED
 from rl.storage import RESULTS, load_runs, read_json
 
@@ -112,8 +113,7 @@ def trajectories(experiment: str, seed: int, count: int) -> None:
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"trajectories_{experiment}_seed{seed}.png"
-    fig.savefig(path, dpi=200, facecolor=SURFACE)
-    plt.close(fig)
+    save_figure(fig, path)
     for index, row in results:
         print(f"episode {index}: " + ", ".join(f"{p[0]}={res['outcome']}" for p, res in zip(players, row)))
     print(f"Written to {path}")
@@ -163,7 +163,7 @@ def tuning() -> None:
         ax.set_ylim(-0.03, 1.05)
         ax.set_xlim(2.5e-5, 4e-3)   # the shared search range, so panels compare directly
         ax.xaxis.set_minor_formatter(plt.NullFormatter())
-        ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+        percent_axis(ax.yaxis)
         ax.set_xlabel("Learning rate (log scale)", fontsize=9, color=INK)
         ax.set_title(f"{title}: {len(trials)} trials, seeds {list(search.seeds)}", fontsize=9.5, color=INK, loc="left")
         if len(search.agents) > 1:
@@ -175,8 +175,7 @@ def tuning() -> None:
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "tuning_learning_rate.png"
-    fig.savefig(path, dpi=200, facecolor=SURFACE)
-    plt.close(fig)
+    save_figure(fig, path)
     print(f"Written to {path}")
 
 

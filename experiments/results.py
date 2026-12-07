@@ -12,21 +12,17 @@ from pathlib import Path
 
 import numpy as np
 
+from experiments.plotting import (AGENT_STYLE, EXTRA_STYLES, GRID, INK, INK_2, SURFACE, percent_axis, save_figure,
+                                  style_axes)
 from rl.evaluation import GREEDY, INFORMED_RULE, ODOR_RULE, RANDOM, SAMPLED, evaluate_rules
 from rl.storage import RESULTS, load_runs, read_json, write_json
 
 AGENT_NAMES = {"ppo_mlp": "PPO · MLP", "ppo_bio": "PPO · Bio connectome",
                "ppo_random_graph": "PPO · Random connectome", "dqn_mlp": "DQN · MLP"}
 AGENT_ORDER = list(AGENT_NAMES)
-# Validated categorical slots (light surface), fixed per agent so colors never depend on
-# which agents are present. Line styles are the secondary encoding.
-AGENT_STYLE = {"ppo_mlp": ("#2a78d6", "-"), "ppo_bio": ("#eb6834", "-"),
-               "ppo_random_graph": ("#1baf7a", "--"), "dqn_mlp": ("#eda100", ":")}
-EXTRA_STYLES = [("#e87ba4", "-."), ("#008300", (0, (5, 1))), ("#4a3aa7", (0, (1, 2))), ("#e34948", (0, (3, 1, 1, 1)))]
 # Reference agents: key, label, line style, color (hues no agent condition uses).
 REFERENCES = ((RANDOM, "Random agent", (0, (2, 2)), "#8b5a2b"), (ODOR_RULE, "Odor rule", (0, (6, 2)), "#0fa3c2"),
               (INFORMED_RULE, "Informed rule", (0, (1, 1)), "#8f8f00"))
-INK, INK_2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e5e4e0", "#ffffff"
 
 
 # Loading
@@ -277,18 +273,6 @@ def markdown(summary: dict, skipped: list[dict], experiments: list[str]) -> str:
 
 # Figures
 
-def style_axes(ax) -> None:
-    ax.set_facecolor(SURFACE)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color(INK_2)
-        ax.spines[side].set_linewidth(0.8)
-    ax.tick_params(colors=INK_2, labelsize=9, length=3)
-    ax.grid(axis="y", color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-
-
 def styles(conditions: list[dict]) -> dict[str, tuple]:
     """Agent conditions keep their fixed style; variants (ablations) take the extra slots in order."""
     result, extras = {}, iter(EXTRA_STYLES)
@@ -361,7 +345,7 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
                         va="center", fontsize=8, color=INK_2)
         ax.set_ylim(-0.02 * top, 1.05 * top)
         ax.set_xlim(0, budget / 1000 * 1.06)
-        ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+        percent_axis(ax.yaxis)
         ax.set_xlabel("Training steps (thousands)", color=INK, fontsize=9)
         ax.set_title(f"{title} during training", color=INK, fontsize=10.5, loc="left")
     axes[0][0].set_ylabel(f"Share of training episodes ({bin_steps // 1000}k-step bins)", color=INK, fontsize=9)
@@ -369,8 +353,7 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
     fig.legend(handles, labels, loc="lower center", ncol=3, frameon=False, fontsize=8.5, labelcolor=INK,
                bbox_to_anchor=(0.5, 0.0))
     fig.tight_layout(rect=(0, 0.16, 1, 1))
-    fig.savefig(path, dpi=200, facecolor=SURFACE)
-    plt.close(fig)
+    save_figure(fig, path)
 
 
 def heldout_figure(conditions: list[dict], references: list[dict], summary: dict, path: Path) -> None:
@@ -401,15 +384,14 @@ def heldout_figure(conditions: list[dict], references: list[dict], summary: dict
             ax.annotate(f"{values.mean():.0%}", (values.mean(), y - 0.22), xytext=(0, 1), textcoords="offset points",
                         ha="center", va="bottom", fontsize=7.5, color=INK)   # y axis is inverted: above the row
         ax.set_xlim(-0.03, 1.03)
-        ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+        percent_axis(ax.xaxis)
         ax.set_title(f"{title} (held-out)", color=INK, fontsize=10.5, loc="left")
     axes[0][0].set_yticks(range(len(rows)), [label for label, _, _ in rows], fontsize=9, color=INK)
     axes[0][0].invert_yaxis()
     fig.text(0.01, 0.01, "Dots: one seed (100 test episodes each); black tick and label: mean over seeds. "
              "Trained agents use sampled actions (DQN: epsilon-greedy).", fontsize=7.5, color=INK_2)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
-    fig.savefig(path, dpi=200, facecolor=SURFACE)
-    plt.close(fig)
+    save_figure(fig, path)
 
 
 # Main
