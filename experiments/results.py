@@ -22,6 +22,8 @@ from rl.storage import RESULTS, load_runs, read_json, write_json
 REFERENCES = ((RANDOM, REFERENCE_LABELS[RANDOM], (0, (2, 2)), "#8b5a2b"),
               (ODOR_RULE, REFERENCE_LABELS[ODOR_RULE], (0, (6, 2)), "#0fa3c2"),
               (INFORMED_RULE, REFERENCE_LABELS[INFORMED_RULE], (0, (1, 1)), "#8f8f00"))
+# Held-out statistics reported per condition and per reference agent.
+METRICS = ("success_rate", "poison_rate", "timeout_rate", "successful_mean_steps")
 
 
 # Loading
@@ -162,47 +164,63 @@ def sign_flip_p(a: dict, b: dict) -> tuple[float, int] | None:
 
 
 def summarize(conditions: dict, references: list[dict], threshold: float, window: int) -> dict:
-    # Per condition: held-out fruit, poison and timeout rates and steps to the fruit, for
-    # sampled and greedy actions (mean ± sd over seeds); and learning speed, the training
-    # steps until the rolling training success first reaches `threshold`.
-    summary = {"threshold": threshold, "rolling_window": window, "conditions": [], "references": [], "tests": []}
-    for condition in ordered(conditions):
-        runs = sorted(condition["runs"], key=lambda r: r["seed"])
-        row = {"label": condition["label"], "agent": condition["agent"], "seeds": [r["seed"] for r in runs],
-               "budget": sorted({r["budget"] for r in runs})}
-        for mode in (SAMPLED, GREEDY):
-            evals = [r["evaluation"][mode] for r in runs]
-            for metric in ("success_rate", "poison_rate", "timeout_rate", "successful_mean_steps"):
-                row[f"{mode}.{metric}"] = mean_sd(e.get(metric) for e in evals)
-        reached = []
-        for run in runs:
-            steps, fruit = training_curve(run["directory"])[:2]
-            reached.append(steps_to_threshold(steps, fruit, threshold, window))
-        row["steps_to_threshold"] = reached
-        row["per_seed_sampled"] = {r["seed"]: r["evaluation"][SAMPLED]["success_rate"] for r in runs}
-        summary["conditions"].append(row)
-    # The same rates for the reference agents (random agent and both rules).
+    """Every number of the report: one row per condition, the reference agents and the pairwise tests."""
+    rows = [condition_row(condition, threshold, window) for condition in ordered(conditions)]
+    return {"threshold": threshold, "rolling_window": window, "conditions": rows,
+            "references": reference_rows(references), "tests": pairwise_tests(rows)}
+
+
+def condition_row(condition: dict, threshold: float, window: int) -> dict:
+    """Held-out fruit, poison and timeout rates and steps to the fruit, for sampled and greedy
+    actions (mean ± sd over seeds); and learning speed: per seed, the training steps until the
+    rolling training success first reaches ``threshold``."""
+    runs = sorted(condition["runs"], key=lambda r: r["seed"])
+    row = {"label": condition["label"], "agent": condition["agent"], "seeds": [r["seed"] for r in runs],
+           "budget": sorted({r["budget"] for r in runs})}
+    for mode in (SAMPLED, GREEDY):
+        evals = [r["evaluation"][mode] for r in runs]
+        for metric in METRICS:
+            row[f"{mode}.{metric}"] = mean_sd(e.get(metric) for e in evals)
+    reached = []
+    for run in runs:
+        steps, fruit = training_curve(run["directory"])[:2]
+        reached.append(steps_to_threshold(steps, fruit, threshold, window))
+    row["steps_to_threshold"] = reached
+    row["per_seed_sampled"] = {r["seed"]: r["evaluation"][SAMPLED]["success_rate"] for r in runs}
+    return row
+
+
+def reference_rows(references: list[dict]) -> list[dict]:
+    """The same held-out rates for the reference agents (random agent and both rules)."""
+    rows = []
     for key, label, _, _ in REFERENCES:
         evals = [ref[key] for ref in references if key in ref]
         if evals:
-            summary["references"].append({"label": label, "key": key, "seeds": len(evals), **{
-                metric: mean_sd(e.get(metric) for e in evals)
-                for metric in ("success_rate", "poison_rate", "timeout_rate", "successful_mean_steps")}})
-    # Pairwise tests between conditions on the per-seed sampled fruit rates.
-    rows = [row for row in summary["conditions"] if len(row["seeds"]) > 1]   # a test needs a spread
-    for a, b in itertools.combinations(rows, 2):
+            rows.append({"label": label, "key": key, "seeds": len(evals),
+                         **{metric: mean_sd(e.get(metric) for e in evals) for metric in METRICS}})
+    return rows
+
+
+def pairwise_tests(rows: list[dict]) -> list[dict]:
+    """Every pair of conditions compared on their per-seed sampled fruit rates."""
+    tests = []
+    spread = [row for row in rows if len(row["seeds"]) > 1]   # a test needs a spread
+    for a, b in itertools.combinations(spread, 2):
         x, y = a["per_seed_sampled"], b["per_seed_sampled"]
         paired = sign_flip_p(x, y)
-        summary["tests"].append({"a": a["label"], "b": b["label"],
-                                 "difference": float(np.mean(list(x.values())) - np.mean(list(y.values()))),
-                                 "unpaired_p": permutation_p(list(x.values()), list(y.values())),
-                                 "paired_p": paired[0] if paired else None, "paired_seeds": paired[1] if paired else 0})
-    return summary
+        tests.append({"a": a["label"], "b": b["label"],
+                      "difference": float(np.mean(list(x.values())) - np.mean(list(y.values()))),
+                      "unpaired_p": permutation_p(list(x.values()), list(y.values())),
+                      "paired_p": paired[0] if paired else None, "paired_seeds": paired[1] if paired else 0})
+    return tests
 
 
 def ordered(conditions: dict) -> list[dict]:
-    # Report order: by agent (MLP, Bio, Random, DQN), the default before its tuned variant.
-    rank = lambda c: (AGENTS.index(c["agent"]) if c["agent"] in AGENTS else len(AGENTS), c["label"])
+    """Report order: by agent (MLP, Bio, Random, DQN), the default before its tuned variant."""
+    def rank(condition: dict) -> tuple[int, str]:
+        agent = condition["agent"]
+        return (AGENTS.index(agent) if agent in AGENTS else len(AGENTS)), condition["label"]
+
     return sorted(conditions.values(), key=rank)
 
 
@@ -229,45 +247,71 @@ def speed(reached: list) -> str:
     return f"{np.median(hits) / 1000:.0f}k ({len(hits)}/{len(reached)})"
 
 
+def table_row(*cells) -> str:
+    """One row of a Markdown table."""
+    return "| " + " | ".join(str(cell) for cell in cells) + " |"
 
-# Summarize all results in a markdown file
+
 def markdown(summary: dict, skipped: list[dict], experiments: list[str]) -> str:
+    """summary.md: results table, pairwise comparisons, per-seed rates and the runs left out."""
+    lines = [f"# Results: {', '.join(experiments)}", "", *results_table(summary), "",
+             *comparisons_table(summary), "", *per_seed_table(summary)]
+    if skipped:
+        lines += ["", *skipped_list(skipped)]
+    return "\n".join(lines) + "\n"
+
+
+def results_table(summary: dict) -> list[str]:
+    """Held-out rates and learning speed per condition, then the reference agents."""
     t, w = summary["threshold"], summary["rolling_window"]
-    lines = [f"# Results: {', '.join(experiments)}", "",
-             "Held-out: 100 fresh test episodes per seed, never seen in training. Mean ± standard deviation "
+    lines = ["Held-out: 100 fresh test episodes per seed, never seen in training. Mean ± standard deviation "
              "over seeds. Sampled = PPO sampling (DQN: epsilon-greedy); greedy = most-likely action.", "",
              "| Condition | Seeds | Fruit (sampled) | Poison (sampled) | Timeout (sampled) | Fruit (greedy) "
              f"| Poison (greedy) | Steps to fruit (sampled) | Steps to {t:.0%} training success* |",
              "|---|---|---|---|---|---|---|---|---|"]
     for row in summary["conditions"]:
-        lines.append(f"| {row['label']} | {len(row['seeds'])} | {pct(row['ppo_stochastic.success_rate'])} "
-                     f"| {pct(row['ppo_stochastic.poison_rate'])} | {pct(row['ppo_stochastic.timeout_rate'])} "
-                     f"| {pct(row['ppo.success_rate'])} | {pct(row['ppo.poison_rate'])} "
-                     f"| {num(row['ppo_stochastic.successful_mean_steps'])} | {speed(row['steps_to_threshold'])} |")
+        lines.append(table_row(row["label"], len(row["seeds"]), pct(row[f"{SAMPLED}.success_rate"]),
+                               pct(row[f"{SAMPLED}.poison_rate"]), pct(row[f"{SAMPLED}.timeout_rate"]),
+                               pct(row[f"{GREEDY}.success_rate"]), pct(row[f"{GREEDY}.poison_rate"]),
+                               num(row[f"{SAMPLED}.successful_mean_steps"]), speed(row["steps_to_threshold"])))
     for ref in summary["references"]:
-        lines.append(f"| *{ref['label']}* (reference) | {ref['seeds']} | {pct(ref['success_rate'])} "
-                     f"| {pct(ref['poison_rate'])} | {pct(ref['timeout_rate'])} | – | – "
-                     f"| {num(ref['successful_mean_steps'])} | – |")
+        lines.append(table_row(f"*{ref['label']}* (reference)", ref["seeds"], pct(ref["success_rate"]),
+                               pct(ref["poison_rate"]), pct(ref["timeout_rate"]), "–", "–",
+                               num(ref["successful_mean_steps"]), "–"))
     lines += ["", f"\\* Median training steps until the success rate over the last {w} training episodes first "
-              f"reached {t:.0%}, over the seeds that reached it (count in brackets).", "",
-              "## Comparisons (sampled fruit rate per seed)", "",
-              "| A | B | A − B | Unpaired permutation p | Paired sign-flip p (seeds) |", "|---|---|---|---|---|"]
+              f"reached {t:.0%}, over the seeds that reached it (count in brackets)."]
+    return lines
+
+
+def comparisons_table(summary: dict) -> list[str]:
+    """The pairwise tests on the conditions' per-seed sampled fruit rates."""
+    lines = ["## Comparisons (sampled fruit rate per seed)", "",
+             "| A | B | A − B | Unpaired permutation p | Paired sign-flip p (seeds) |", "|---|---|---|---|---|"]
     for test in summary["tests"]:
         paired = f"{test['paired_p']:.3f} ({test['paired_seeds']})" if test["paired_p"] is not None else "–"
-        lines.append(f"| {test['a']} | {test['b']} | {test['difference']:+.0%} | {test['unpaired_p']:.3f} | {paired} |")
+        lines.append(table_row(test["a"], test["b"], f"{test['difference']:+.0%}", f"{test['unpaired_p']:.3f}",
+                               paired))
     lines += ["", "Exact tests over all permutations. The paired test matches seeds (same odor pair and test "
               "episodes); with n seeds its smallest possible p is 2/2^n (0.0625 for 5 seeds), so read effect "
-              "sizes and per-seed values, not only p.", "", "## Per-seed sampled fruit rate", ""]
+              "sizes and per-seed values, not only p."]
+    return lines
+
+
+def per_seed_table(summary: dict) -> list[str]:
+    """Each condition's sampled fruit rate per seed ("–" where it has no run for that seed)."""
     seeds = sorted({s for row in summary["conditions"] for s in row["per_seed_sampled"]})
-    lines += ["| Condition | " + " | ".join(str(s) for s in seeds) + " |", "|---|" + "---|" * len(seeds)]
+    lines = ["## Per-seed sampled fruit rate", "", table_row("Condition", *seeds), "|---|" + "---|" * len(seeds)]
     for row in summary["conditions"]:
-        cells = [f"{row['per_seed_sampled'][s]:.0%}" if s in row["per_seed_sampled"] else "–" for s in seeds]
-        lines.append(f"| {row['label']} | " + " | ".join(cells) + " |")
-    if skipped:
-        lines += ["", "## Not included (not completed)", ""]
-        lines += [f"- {r['id'][:8]} {r['agent']} seed {r['seed']}: {r['status']} "
-                  f"({r['timesteps']:,}/{r['budget'] or 0:,} steps)" for r in skipped]
-    return "\n".join(lines) + "\n"
+        rates = row["per_seed_sampled"]
+        lines.append(table_row(row["label"], *(f"{rates[s]:.0%}" if s in rates else "–" for s in seeds)))
+    return lines
+
+
+def skipped_list(skipped: list[dict]) -> list[str]:
+    """Runs of these experiments that did not complete, so are not counted."""
+    return ["## Not included (not completed)", "",
+            *(f"- {r['id'][:8]} {r['agent']} seed {r['seed']}: {r['status']} "
+              f"({r['timesteps']:,}/{r['budget'] or 0:,} steps)" for r in skipped)]
 
 
 # Figures
@@ -276,10 +320,17 @@ def styles(conditions: list[dict]) -> dict[str, tuple]:
     """Agent conditions keep their fixed style; variants (ablations) take the extra slots in order."""
     result, extras = {}, iter(EXTRA_STYLES)
     for condition in conditions:
-        is_base = condition["label"] == AGENT_LABELS.get(condition["agent"])
-        result[condition["label"]] = AGENT_STYLE[condition["agent"]] if is_base and condition["agent"] in AGENT_STYLE \
-            else next(extras, ("#52514e", "-"))
+        agent = condition["agent"]
+        if condition["label"] == AGENT_LABELS.get(agent) and agent in AGENT_STYLE:
+            result[condition["label"]] = AGENT_STYLE[agent]
+        else:
+            result[condition["label"]] = next(extras, (INK_2, "-"))
     return result
+
+
+def has_poison(conditions: list[dict]) -> bool:
+    """Whether any run's arena contains a poison source."""
+    return any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
 
 
 def spread_labels(ends: list[tuple[float, float]], gap: float) -> list[tuple[float, float, float]]:
@@ -302,8 +353,9 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
     import matplotlib.pyplot as plt
 
     if panels is None:
-        has_poison = any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
-        panels = [("Fruit reached", 1, "success_rate")] + ([("Poison eaten", 2, "poison_rate")] if has_poison else [])
+        panels = [("Fruit reached", 1, "success_rate")]
+        if has_poison(conditions):
+            panels.append(("Poison eaten", 2, "poison_rate"))
     # At least two panels wide, so the shared legend below always fits.
     fig, axes = plt.subplots(1, len(panels), figsize=(5.4 * max(len(panels), 2), 4.6), squeeze=False)
     fig.patch.set_facecolor(SURFACE)
@@ -311,32 +363,10 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
     budget = max(r["budget"] for c in conditions for r in c["runs"])
     edges = np.arange(0, budget + bin_steps, bin_steps)
     centres = (edges[:-1] + edges[1:]) / 2 / 1000
-    for ax, (title, column, key) in zip(axes[0], panels):
+    for ax, (title, column, key) in zip(axes[0], panels, strict=True):
         style_axes(ax)
-        ends, highest = [], 0.0
-        for condition in conditions:
-            color, dash = look[condition["label"]]
-            curves = []
-            for run in condition["runs"]:
-                data = training_curve(run["directory"])
-                curves.append(binned_rate(data[0], data[column], edges))
-            curves = np.array(curves)
-            mean = np.nanmean(curves, axis=0)
-            ax.fill_between(centres, np.nanmin(curves, axis=0), np.nanmax(curves, axis=0),
-                            color=color, alpha=0.12, linewidth=0)
-            highest = max(highest, float(np.nanmax(curves)))
-            ax.plot(centres, mean, color=color, linestyle=dash, linewidth=1.8, label=condition["short"])
-            last = np.flatnonzero(~np.isnan(mean))
-            if len(last):
-                ends.append((mean[last[-1]], centres[last[-1]]))
-        lines ={rkey: (dash, color) for rkey, _, dash, color in REFERENCES}
-        for ref in summary["references"]:
-            level = ref[key][0]
-            if not np.isnan(level):
-                dash, color = lines[ref["key"]]
-                ax.axhline(level, color=color, linestyle=dash, linewidth=1.2,
-                           label=f"{ref['label']} (held-out)")
-                highest = max(highest, level)
+        ends, highest = plot_training_rates(ax, conditions, look, column, edges, centres)
+        highest = max(highest, plot_reference_levels(ax, summary["references"], key))
         # Poison rates are small: fit that axis to the data instead of 0-100%.
         top = min(1.0, max(0.2, 1.15 * highest)) if key == "poison_rate" else 1.0
         for value, label_y, x in spread_labels(ends, gap=0.045 * top):
@@ -355,12 +385,50 @@ def learning_curves(conditions: list[dict], summary: dict, path: Path, bin_steps
     save_figure(fig, path)
 
 
-def heldout_figure(conditions: list[dict], references: list[dict], summary: dict, path: Path) -> None:
+def plot_training_rates(ax, conditions: list[dict], look: dict, column: int, edges: np.ndarray,
+                        centres: np.ndarray) -> tuple[list[tuple[float, float]], float]:
+    """Each condition's binned training rate (``training_curve`` column): mean line and min-max band over seeds.
+
+    Returns the line ends (value, x) for the end labels, and the highest rate drawn."""
+    ends, highest = [], 0.0
+    for condition in conditions:
+        color, dash = look[condition["label"]]
+        curves = []
+        for run in condition["runs"]:
+            data = training_curve(run["directory"])
+            curves.append(binned_rate(data[0], data[column], edges))
+        curves = np.array(curves)
+        mean = np.nanmean(curves, axis=0)
+        ax.fill_between(centres, np.nanmin(curves, axis=0), np.nanmax(curves, axis=0),
+                        color=color, alpha=0.12, linewidth=0)
+        highest = max(highest, float(np.nanmax(curves)))
+        ax.plot(centres, mean, color=color, linestyle=dash, linewidth=1.8, label=condition["short"])
+        last = np.flatnonzero(~np.isnan(mean))
+        if len(last):
+            ends.append((mean[last[-1]], centres[last[-1]]))
+    return ends, highest
+
+
+def plot_reference_levels(ax, references: list[dict], key: str) -> float:
+    """The reference agents' held-out ``key`` rates as horizontal lines; returns the highest level drawn."""
+    looks = {ref_key: (dash, color) for ref_key, _, dash, color in REFERENCES}
+    highest = 0.0
+    for ref in references:
+        level = ref[key][0]
+        if not np.isnan(level):
+            dash, color = looks[ref["key"]]
+            ax.axhline(level, color=color, linestyle=dash, linewidth=1.2, label=f"{ref['label']} (held-out)")
+            highest = max(highest, level)
+    return highest
+
+
+def heldout_figure(conditions: list[dict], references: list[dict], path: Path) -> None:
     """Per-seed held-out rates (dots) and their mean (tick), sampled actions, one row per agent."""
     import matplotlib.pyplot as plt
 
-    has_poison = any(r["environment"].get("poison_enabled") for c in conditions for r in c["runs"])
-    metrics = [("success_rate", "Fruit reached")] + ([("poison_rate", "Poison eaten")] if has_poison else [])
+    metrics = [("success_rate", "Fruit reached")]
+    if has_poison(conditions):
+        metrics.append(("poison_rate", "Poison eaten"))
     look = styles(conditions)
     rows = [(c["short"], [r["evaluation"][SAMPLED] for r in sorted(c["runs"], key=lambda r: r["seed"])],
              look[c["label"]][0]) for c in conditions]
@@ -369,11 +437,11 @@ def heldout_figure(conditions: list[dict], references: list[dict], summary: dict
     fig, axes = plt.subplots(1, len(metrics), figsize=(4.4 * len(metrics) + 2.2, 0.45 * len(rows) + 1.3),
                              sharey=True, squeeze=False)
     fig.patch.set_facecolor(SURFACE)
-    for ax, (metric, title) in zip(axes[0], metrics):
+    for ax, (metric, title) in zip(axes[0], metrics, strict=True):
         style_axes(ax)
         ax.grid(axis="y", visible=False)
         ax.grid(axis="x", color=GRID, linewidth=0.8)
-        for y, (label, evals, color) in enumerate(rows):
+        for y, (_, evals, color) in enumerate(rows):
             values = np.array([e[metric] for e in evals if e.get(metric) is not None])
             if not len(values):
                 continue
@@ -432,7 +500,7 @@ def main() -> None:
     learning_curves(ordered_conditions, summary, out / "learning_curves.png", args.bin_steps)
     learning_curves(ordered_conditions, summary, out / "timeouts.png", args.bin_steps,
                     panels=[("Timed out", 3, "timeout_rate")])
-    heldout_figure(ordered_conditions, references, summary, out / "heldout.png")
+    heldout_figure(ordered_conditions, references, out / "heldout.png")
     print(text)
     print(f"Written to {out}: summary.md, summary.json, learning_curves.png, timeouts.png, heldout.png")
 
