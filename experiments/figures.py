@@ -10,7 +10,7 @@ import argparse
 import numpy as np
 
 from experiments.plotting import AGENT_STYLE, GRID, INK, INK_2, SURFACE, percent_axis, save_figure, style_axes
-from experiments.results import AGENT_NAMES
+from rl.config import AGENT_LABELS, AGENTS
 from rl.evaluation import RANDOM, SAMPLED
 from rl.storage import RESULTS, load_runs, read_json
 
@@ -33,11 +33,11 @@ def trajectory_agents(experiment: str, seed: int):
     config = env_config_from_dict(read_json(next(iter(runs.values()))["directory"] / "config.json")["environment"])
     columns = [("Odor rule", RULE_COLOR, (0, (4, 2)), OdorFollowAgent(), None),
                ("Informed rule", RULE_COLOR, "-", InformedFollowAgent.for_env(FruitEnv(config)), None)]
-    for agent in AGENT_NAMES:
+    for agent in AGENTS:
         if agent in runs:
             color, dash = AGENT_STYLE[agent]
             trained = TrainedAgent.load(runs[agent]["directory"] / "model.zip", agent, deterministic=False)
-            columns.append((AGENT_NAMES[agent], color, dash, trained, runs[agent]))
+            columns.append((AGENT_LABELS[agent], color, dash, trained, runs[agent]))
     return config, columns
 
 
@@ -131,8 +131,9 @@ def tuning() -> None:
     # One panel per search: the held-out fruit rate of each trial on the validation seeds
     # (small dots: single seeds, large dots: their mean) against its learning rate,
     # with the default (trial 0) and the selected trial marked.
-    panels = [("ppo_mlp", "learning_rate", "PPO · MLP"), ("connectome", "learning_rate", "PPO · Bio and Random"),
-              ("dqn_mlp", "dqn_learning_rate", "DQN · MLP")]
+    panels = [("ppo_mlp", "learning_rate", AGENT_LABELS["ppo_mlp"]),
+              ("connectome", "learning_rate", "PPO · Bio and Random"),
+              ("dqn_mlp", "dqn_learning_rate", AGENT_LABELS["dqn_mlp"])]
     defaults = TrainingConfig()
     fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.9), sharex=True, sharey=True)
     fig.patch.set_facecolor(SURFACE)
@@ -153,7 +154,7 @@ def tuning() -> None:
                 x = overrides.get(parameter, getattr(defaults, parameter)) * offsets[agent]
                 ax.scatter([x] * len(values), values, s=12, color=color, alpha=0.35, linewidth=0, zorder=2)
                 ax.scatter(x, np.mean(values), s=38, color=color, edgecolor=SURFACE, linewidth=1.0, zorder=3,
-                           label=AGENT_NAMES[agent] if trial == 0 else None)
+                           label=AGENT_LABELS[agent] if trial == 0 else None)
         for trial, text in ((0, "default"), (ranking["winner"], "selected")):
             x = trials[trial].get(parameter, getattr(defaults, parameter))
             score = next(r["score"] for r in ranking["ranking"] if r["trial"] == trial)

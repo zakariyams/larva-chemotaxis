@@ -14,15 +14,14 @@ import numpy as np
 
 from experiments.plotting import (AGENT_STYLE, EXTRA_STYLES, GRID, INK, INK_2, SURFACE, percent_axis, save_figure,
                                   style_axes)
-from rl.evaluation import GREEDY, INFORMED_RULE, ODOR_RULE, RANDOM, SAMPLED, evaluate_rules
+from rl.config import AGENT_LABELS, AGENTS
+from rl.evaluation import GREEDY, INFORMED_RULE, ODOR_RULE, RANDOM, REFERENCE_LABELS, SAMPLED, evaluate_rules
 from rl.storage import RESULTS, load_runs, read_json, write_json
 
-AGENT_NAMES = {"ppo_mlp": "PPO · MLP", "ppo_bio": "PPO · Bio connectome",
-               "ppo_random_graph": "PPO · Random connectome", "dqn_mlp": "DQN · MLP"}
-AGENT_ORDER = list(AGENT_NAMES)
 # Reference agents: key, label, line style, color (hues no agent condition uses).
-REFERENCES = ((RANDOM, "Random agent", (0, (2, 2)), "#8b5a2b"), (ODOR_RULE, "Odor rule", (0, (6, 2)), "#0fa3c2"),
-              (INFORMED_RULE, "Informed rule", (0, (1, 1)), "#8f8f00"))
+REFERENCES = ((RANDOM, REFERENCE_LABELS[RANDOM], (0, (2, 2)), "#8b5a2b"),
+              (ODOR_RULE, REFERENCE_LABELS[ODOR_RULE], (0, (6, 2)), "#0fa3c2"),
+              (INFORMED_RULE, REFERENCE_LABELS[INFORMED_RULE], (0, (1, 1)), "#8f8f00"))
 
 
 # Loading
@@ -31,7 +30,7 @@ def condition_of(run: dict, manifest: dict) -> str:
     """Display name of the condition a run belongs to; seeds are pooled within it."""
     # A condition is an agent plus any --set overrides (the tuned configurations),
     # e.g. "PPO · MLP · ent_coef=0.002 · learning_rate=0.00034 · n_steps=512".
-    name = AGENT_NAMES.get(run["agent"], run["agent"])
+    name = AGENT_LABELS.get(run["agent"], run["agent"])
     parts = []
     for key, value in sorted((manifest.get("overrides") or {}).items()):
         parts.append("no readout norm" if (key, value) == ("readout_norm", False) else f"{key}={value}")
@@ -40,7 +39,7 @@ def condition_of(run: dict, manifest: dict) -> str:
 
 def short_label(run: dict, manifest: dict) -> str:
     """Figure label: the agent name, plus "tuned" for tuned configurations (full values are in summary.md)."""
-    name = AGENT_NAMES.get(run["agent"], run["agent"])
+    name = AGENT_LABELS.get(run["agent"], run["agent"])
     overrides = dict(manifest.get("overrides") or {})
     if overrides.pop("readout_norm", True) is False:
         name += " · no readout norm"
@@ -203,7 +202,7 @@ def summarize(conditions: dict, references: list[dict], threshold: float, window
 
 def ordered(conditions: dict) -> list[dict]:
     # Report order: by agent (MLP, Bio, Random, DQN), the default before its tuned variant.
-    rank = lambda c: (AGENT_ORDER.index(c["agent"]) if c["agent"] in AGENT_ORDER else len(AGENT_ORDER), c["label"])
+    rank = lambda c: (AGENTS.index(c["agent"]) if c["agent"] in AGENTS else len(AGENTS), c["label"])
     return sorted(conditions.values(), key=rank)
 
 
@@ -277,7 +276,7 @@ def styles(conditions: list[dict]) -> dict[str, tuple]:
     """Agent conditions keep their fixed style; variants (ablations) take the extra slots in order."""
     result, extras = {}, iter(EXTRA_STYLES)
     for condition in conditions:
-        is_base = condition["label"] == AGENT_NAMES.get(condition["agent"])
+        is_base = condition["label"] == AGENT_LABELS.get(condition["agent"])
         result[condition["label"]] = AGENT_STYLE[condition["agent"]] if is_base and condition["agent"] in AGENT_STYLE \
             else next(extras, ("#52514e", "-"))
     return result
