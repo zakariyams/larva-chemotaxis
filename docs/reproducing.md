@@ -1,13 +1,9 @@
-## Reinforcement Learning Final Project
-
-Student group YZM
-
-Group members:
-- Mohammad Abbas
-- Yoseph Naoom
-- Zakariya Mohamed Shafe
-
 # Fruit-fly odor navigation with a connectome-constrained RL agent
+
+Final project of a reinforcement learning course, student group YZM: Yoseph
+([@Yoosseph](https://github.com/Yoosseph)), Zakariya
+([@zakariyams](https://github.com/zakariyams)) and Mohammad
+([@mowaab](https://github.com/mowaab)).
 
 Does the wiring of a real fly brain help a reinforcement-learning agent? A
 memoryless fly in a 2D arena must find a fruit and avoid a poison using only
