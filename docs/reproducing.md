@@ -53,6 +53,7 @@ experiments/   command-line scripts
   results.py       report tables, learning curves and held-out figure
   figures.py       trajectory figure and tuning figure
   plotting.py      shared figure style (colors, axes, saving) of results.py and figures.py
+  connectome_figures.py  README pictures of the larval connectome (needs no runs)
   runs.py          list saved runs; zip experiments as a snapshot
 tests/         pytest suite
 data/raw/berck2016/   connectivity tables (eLife 14859 supplementary files 1 and 2, CC BY 4.0)

@@ -1,6 +1,6 @@
 # Fruit-fly odor navigation
 
-Can fruit-fly brain wiring help an agent learn to find food? This project compares
+Can the smell circuit of a fruit-fly larva help an agent learn to find food? This project compares
 PPO with biological wiring, shuffled wiring, and a standard neural network (MLP),
 plus DQN and three simple baselines.
 
@@ -16,6 +16,26 @@ plus DQN and three simple baselines.
   smell circuit; the shuffled network changes its connections for comparison.
 - Baselines choose randomly, follow the strongest smell, or follow fruit using
   known odor profiles (the informed rule).
+
+## The larval connectome
+
+The biological network is the antennal lobe of the fruit-fly larva, the first smell
+centre of its brain, mapped synapse by synapse with electron microscopy by
+[Berck et al. (2016)](https://doi.org/10.7554/eLife.14859). This project builds on
+their wiring diagram.
+
+![Synapse counts between the 160 neurons of both larval antennal lobes](docs/images/larva-connectome-matrix.png)
+
+The agent keeps the 140 core neurons and their 3,124 connections. Each receptor
+channel drives the smell-receptor neuron with that receptor, and a learned readout
+of the projection neurons picks the move:
+
+![The larval smell circuit as the policy network, from receptor channels to the three moves](docs/images/larva-connectome-circuit.png)
+
+Both pictures are drawn from the published tables in `data/raw/berck2016/`
+(`python -m experiments.connectome_figures`). The paper's
+[figures](https://elifesciences.org/articles/14859/figures) show the
+electron-microscopy reconstruction itself.
 
 ## Run
 
