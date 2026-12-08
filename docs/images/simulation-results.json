@@ -1,0 +1,660 @@
+{
+  "seed": 100,
+  "episodes_per_agent": 30,
+  "agents": {
+    "random": {
+      "outcomes": {
+        "timeout": 25,
+        "fruit": 4,
+        "poison": 1
+      },
+      "episodes": [
+        {
+          "episode": 0,
+          "seed": 1000100000,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 1,
+          "seed": 1000100001,
+          "outcome": "fruit",
+          "steps": 111,
+          "reward": -0.10000000000000075
+        },
+        {
+          "episode": 2,
+          "seed": 1000100002,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 3,
+          "seed": 1000100003,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 4,
+          "seed": 1000100004,
+          "outcome": "fruit",
+          "steps": 8,
+          "reward": 0.9299999999999999
+        },
+        {
+          "episode": 5,
+          "seed": 1000100005,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 6,
+          "seed": 1000100006,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 7,
+          "seed": 1000100007,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 8,
+          "seed": 1000100008,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 9,
+          "seed": 1000100009,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 10,
+          "seed": 1000100010,
+          "outcome": "fruit",
+          "steps": 62,
+          "reward": 0.3899999999999997
+        },
+        {
+          "episode": 11,
+          "seed": 1000100011,
+          "outcome": "poison",
+          "steps": 14,
+          "reward": -5.13
+        },
+        {
+          "episode": 12,
+          "seed": 1000100012,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 13,
+          "seed": 1000100013,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 14,
+          "seed": 1000100014,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 15,
+          "seed": 1000100015,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 16,
+          "seed": 1000100016,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 17,
+          "seed": 1000100017,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 18,
+          "seed": 1000100018,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 19,
+          "seed": 1000100019,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 20,
+          "seed": 1000100020,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 21,
+          "seed": 1000100021,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 22,
+          "seed": 1000100022,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 23,
+          "seed": 1000100023,
+          "outcome": "fruit",
+          "steps": 26,
+          "reward": 0.75
+        },
+        {
+          "episode": 24,
+          "seed": 1000100024,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 25,
+          "seed": 1000100025,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 26,
+          "seed": 1000100026,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 27,
+          "seed": 1000100027,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 28,
+          "seed": 1000100028,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        },
+        {
+          "episode": 29,
+          "seed": 1000100029,
+          "outcome": "timeout",
+          "steps": 200,
+          "reward": -2.0000000000000013
+        }
+      ]
+    },
+    "odor_rule": {
+      "outcomes": {
+        "poison": 7,
+        "fruit": 23
+      },
+      "episodes": [
+        {
+          "episode": 0,
+          "seed": 1000100000,
+          "outcome": "poison",
+          "steps": 27,
+          "reward": -5.26
+        },
+        {
+          "episode": 1,
+          "seed": 1000100001,
+          "outcome": "fruit",
+          "steps": 30,
+          "reward": 0.71
+        },
+        {
+          "episode": 2,
+          "seed": 1000100002,
+          "outcome": "poison",
+          "steps": 11,
+          "reward": -5.1
+        },
+        {
+          "episode": 3,
+          "seed": 1000100003,
+          "outcome": "fruit",
+          "steps": 46,
+          "reward": 0.5499999999999998
+        },
+        {
+          "episode": 4,
+          "seed": 1000100004,
+          "outcome": "fruit",
+          "steps": 3,
+          "reward": 0.98
+        },
+        {
+          "episode": 5,
+          "seed": 1000100005,
+          "outcome": "poison",
+          "steps": 26,
+          "reward": -5.25
+        },
+        {
+          "episode": 6,
+          "seed": 1000100006,
+          "outcome": "fruit",
+          "steps": 8,
+          "reward": 0.9299999999999999
+        },
+        {
+          "episode": 7,
+          "seed": 1000100007,
+          "outcome": "fruit",
+          "steps": 13,
+          "reward": 0.88
+        },
+        {
+          "episode": 8,
+          "seed": 1000100008,
+          "outcome": "fruit",
+          "steps": 20,
+          "reward": 0.8099999999999999
+        },
+        {
+          "episode": 9,
+          "seed": 1000100009,
+          "outcome": "fruit",
+          "steps": 12,
+          "reward": 0.89
+        },
+        {
+          "episode": 10,
+          "seed": 1000100010,
+          "outcome": "fruit",
+          "steps": 25,
+          "reward": 0.7599999999999999
+        },
+        {
+          "episode": 11,
+          "seed": 1000100011,
+          "outcome": "poison",
+          "steps": 5,
+          "reward": -5.04
+        },
+        {
+          "episode": 12,
+          "seed": 1000100012,
+          "outcome": "fruit",
+          "steps": 11,
+          "reward": 0.9
+        },
+        {
+          "episode": 13,
+          "seed": 1000100013,
+          "outcome": "fruit",
+          "steps": 27,
+          "reward": 0.74
+        },
+        {
+          "episode": 14,
+          "seed": 1000100014,
+          "outcome": "fruit",
+          "steps": 21,
+          "reward": 0.7999999999999999
+        },
+        {
+          "episode": 15,
+          "seed": 1000100015,
+          "outcome": "fruit",
+          "steps": 23,
+          "reward": 0.7799999999999999
+        },
+        {
+          "episode": 16,
+          "seed": 1000100016,
+          "outcome": "fruit",
+          "steps": 14,
+          "reward": 0.87
+        },
+        {
+          "episode": 17,
+          "seed": 1000100017,
+          "outcome": "fruit",
+          "steps": 23,
+          "reward": 0.7799999999999999
+        },
+        {
+          "episode": 18,
+          "seed": 1000100018,
+          "outcome": "poison",
+          "steps": 24,
+          "reward": -5.23
+        },
+        {
+          "episode": 19,
+          "seed": 1000100019,
+          "outcome": "fruit",
+          "steps": 12,
+          "reward": 0.89
+        },
+        {
+          "episode": 20,
+          "seed": 1000100020,
+          "outcome": "fruit",
+          "steps": 33,
+          "reward": 0.6799999999999999
+        },
+        {
+          "episode": 21,
+          "seed": 1000100021,
+          "outcome": "fruit",
+          "steps": 26,
+          "reward": 0.75
+        },
+        {
+          "episode": 22,
+          "seed": 1000100022,
+          "outcome": "poison",
+          "steps": 11,
+          "reward": -5.1
+        },
+        {
+          "episode": 23,
+          "seed": 1000100023,
+          "outcome": "fruit",
+          "steps": 12,
+          "reward": 0.89
+        },
+        {
+          "episode": 24,
+          "seed": 1000100024,
+          "outcome": "fruit",
+          "steps": 36,
+          "reward": 0.6499999999999999
+        },
+        {
+          "episode": 25,
+          "seed": 1000100025,
+          "outcome": "fruit",
+          "steps": 46,
+          "reward": 0.5499999999999998
+        },
+        {
+          "episode": 26,
+          "seed": 1000100026,
+          "outcome": "fruit",
+          "steps": 10,
+          "reward": 0.91
+        },
+        {
+          "episode": 27,
+          "seed": 1000100027,
+          "outcome": "fruit",
+          "steps": 54,
+          "reward": 0.46999999999999975
+        },
+        {
+          "episode": 28,
+          "seed": 1000100028,
+          "outcome": "fruit",
+          "steps": 28,
+          "reward": 0.73
+        },
+        {
+          "episode": 29,
+          "seed": 1000100029,
+          "outcome": "poison",
+          "steps": 31,
+          "reward": -5.3
+        }
+      ]
+    },
+    "informed_rule": {
+      "outcomes": {
+        "fruit": 30
+      },
+      "episodes": [
+        {
+          "episode": 0,
+          "seed": 1000100000,
+          "outcome": "fruit",
+          "steps": 29,
+          "reward": 0.72
+        },
+        {
+          "episode": 1,
+          "seed": 1000100001,
+          "outcome": "fruit",
+          "steps": 30,
+          "reward": 0.71
+        },
+        {
+          "episode": 2,
+          "seed": 1000100002,
+          "outcome": "fruit",
+          "steps": 27,
+          "reward": 0.74
+        },
+        {
+          "episode": 3,
+          "seed": 1000100003,
+          "outcome": "fruit",
+          "steps": 37,
+          "reward": 0.6399999999999999
+        },
+        {
+          "episode": 4,
+          "seed": 1000100004,
+          "outcome": "fruit",
+          "steps": 2,
+          "reward": 0.99
+        },
+        {
+          "episode": 5,
+          "seed": 1000100005,
+          "outcome": "fruit",
+          "steps": 41,
+          "reward": 0.5999999999999999
+        },
+        {
+          "episode": 6,
+          "seed": 1000100006,
+          "outcome": "fruit",
+          "steps": 8,
+          "reward": 0.9299999999999999
+        },
+        {
+          "episode": 7,
+          "seed": 1000100007,
+          "outcome": "fruit",
+          "steps": 12,
+          "reward": 0.89
+        },
+        {
+          "episode": 8,
+          "seed": 1000100008,
+          "outcome": "fruit",
+          "steps": 17,
+          "reward": 0.84
+        },
+        {
+          "episode": 9,
+          "seed": 1000100009,
+          "outcome": "fruit",
+          "steps": 12,
+          "reward": 0.89
+        },
+        {
+          "episode": 10,
+          "seed": 1000100010,
+          "outcome": "fruit",
+          "steps": 22,
+          "reward": 0.7899999999999999
+        },
+        {
+          "episode": 11,
+          "seed": 1000100011,
+          "outcome": "fruit",
+          "steps": 33,
+          "reward": 0.6799999999999999
+        },
+        {
+          "episode": 12,
+          "seed": 1000100012,
+          "outcome": "fruit",
+          "steps": 11,
+          "reward": 0.9
+        },
+        {
+          "episode": 13,
+          "seed": 1000100013,
+          "outcome": "fruit",
+          "steps": 21,
+          "reward": 0.7999999999999999
+        },
+        {
+          "episode": 14,
+          "seed": 1000100014,
+          "outcome": "fruit",
+          "steps": 19,
+          "reward": 0.82
+        },
+        {
+          "episode": 15,
+          "seed": 1000100015,
+          "outcome": "fruit",
+          "steps": 21,
+          "reward": 0.7999999999999999
+        },
+        {
+          "episode": 16,
+          "seed": 1000100016,
+          "outcome": "fruit",
+          "steps": 14,
+          "reward": 0.87
+        },
+        {
+          "episode": 17,
+          "seed": 1000100017,
+          "outcome": "fruit",
+          "steps": 23,
+          "reward": 0.7799999999999999
+        },
+        {
+          "episode": 18,
+          "seed": 1000100018,
+          "outcome": "fruit",
+          "steps": 43,
+          "reward": 0.5799999999999998
+        },
+        {
+          "episode": 19,
+          "seed": 1000100019,
+          "outcome": "fruit",
+          "steps": 12,
+          "reward": 0.89
+        },
+        {
+          "episode": 20,
+          "seed": 1000100020,
+          "outcome": "fruit",
+          "steps": 27,
+          "reward": 0.74
+        },
+        {
+          "episode": 21,
+          "seed": 1000100021,
+          "outcome": "fruit",
+          "steps": 19,
+          "reward": 0.82
+        },
+        {
+          "episode": 22,
+          "seed": 1000100022,
+          "outcome": "fruit",
+          "steps": 21,
+          "reward": 0.7999999999999999
+        },
+        {
+          "episode": 23,
+          "seed": 1000100023,
+          "outcome": "fruit",
+          "steps": 9,
+          "reward": 0.92
+        },
+        {
+          "episode": 24,
+          "seed": 1000100024,
+          "outcome": "fruit",
+          "steps": 34,
+          "reward": 0.6699999999999999
+        },
+        {
+          "episode": 25,
+          "seed": 1000100025,
+          "outcome": "fruit",
+          "steps": 40,
+          "reward": 0.6099999999999999
+        },
+        {
+          "episode": 26,
+          "seed": 1000100026,
+          "outcome": "fruit",
+          "steps": 9,
+          "reward": 0.92
+        },
+        {
+          "episode": 27,
+          "seed": 1000100027,
+          "outcome": "fruit",
+          "steps": 48,
+          "reward": 0.5299999999999998
+        },
+        {
+          "episode": 28,
+          "seed": 1000100028,
+          "outcome": "fruit",
+          "steps": 25,
+          "reward": 0.7599999999999999
+        },
+        {
+          "episode": 29,
+          "seed": 1000100029,
+          "outcome": "fruit",
+          "steps": 41,
+          "reward": 0.5999999999999999
+        }
+      ]
+    }
+  }
+}

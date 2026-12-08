@@ -1,0 +1,129 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#07131b" />
+    <title>Fruit-fly navigation</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="/static/app.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <aside aria-label="Agent and environment">
+        <h2>Agent</h2>
+        <div id="agent-list"></div>
+        <label id="run-field" hidden>
+          Saved run
+          <select id="run"></select>
+        </label>
+        <label id="policy-field" hidden>
+          Actions
+          <select id="policy">
+            <option value="false">Sampled</option>
+            <option value="true">Most-likely</option>
+          </select>
+        </label>
+        <section class="legend" aria-label="Arena legend">
+          <h2>Environment</h2>
+          <p>
+            <img class="source-key" src="/static/fruit.svg" alt="" />
+            Fruit
+          </p>
+          <p>
+            <img class="source-key" src="/static/poison.svg" alt="" />
+            Poison
+          </p>
+          <p>
+            <span class="key">➤</span>
+            Fly &amp; heading
+          </p>
+          <p>
+            <span class="key">● ○</span>
+            Left / right antenna
+          </p>
+          <p id="arena-size"></p>
+          <p id="rewards"></p>
+        </section>
+      </aside>
+      <section class="stage" aria-label="Simulation playback">
+        <div id="error" role="alert" hidden></div>
+        <div class="arena-wrap">
+          <svg
+            id="arena"
+            viewBox="0 0 1000 720"
+            role="img"
+            aria-label="Fly navigation arena: fruit, poison, fly and its path"
+          >
+            <defs>
+              <radialGradient id="odorBloom">
+                <stop offset="0%" stop-color="#ffcf66" stop-opacity="0.43" />
+                <stop offset="36%" stop-color="#e88069" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="#71d9d4" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="poisonBloom">
+                <stop offset="0%" stop-color="#e8b52b" stop-opacity="0.36" />
+                <stop offset="100%" stop-color="#e8b52b" stop-opacity="0" />
+              </radialGradient>
+              <clipPath id="arena-clip">
+                <rect x="38" y="40" width="924" height="640" />
+              </clipPath>
+            </defs>
+            <rect x="38" y="40" width="924" height="640" class="arena-floor" />
+            <g id="world" clip-path="url(#arena-clip)"></g>
+            <rect x="38" y="40" width="924" height="640" class="arena-border" />
+          </svg>
+          <span id="episode-status" role="status">Loading</span>
+          <div id="arena-loading">Loading episode…</div>
+        </div>
+        <dl class="telemetry">
+          <div>
+            <dt>Step</dt>
+            <dd id="metric-step">—</dd>
+          </div>
+          <div>
+            <dt>Reward</dt>
+            <dd id="metric-reward">—</dd>
+          </div>
+          <div>
+            <dt>Action</dt>
+            <dd id="last-action">—</dd>
+          </div>
+          <div>
+            <dt>Odor left</dt>
+            <dd id="odor-left">—</dd>
+          </div>
+          <div>
+            <dt>Odor right</dt>
+            <dd id="odor-right">—</dd>
+          </div>
+        </dl>
+        <div class="controls">
+          <button id="play" disabled>Run</button>
+          <button id="step" disabled>Step</button>
+          <button id="restart" disabled>Reset</button>
+          <button id="next" disabled>New episode</button>
+          <label class="speed">
+            Speed
+            <select id="speed" aria-label="Playback speed">
+              <option value="1">1 step/s</option>
+              <option value="5">5 steps/s</option>
+              <option value="10" selected>10 steps/s</option>
+              <option value="20">20 steps/s</option>
+            </select>
+          </label>
+        </div>
+        <input
+          id="timeline"
+          type="range"
+          min="0"
+          max="1"
+          value="0"
+          aria-label="Episode timeline"
+          disabled
+        />
+      </section>
+    </main>
+  </body>
+</html>

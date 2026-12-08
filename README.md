@@ -1,147 +1,61 @@
-# Fruit-fly odor navigation with a connectome-constrained RL agent
+﻿# Fruit-fly odor navigation
 
-Does the wiring of a real fly brain help a reinforcement-learning agent? A
-memoryless fly in a 2D arena must find a fruit and avoid a poison using only
-smell: 21 receptor channels on each side of its head. We compare a PPO agent
-whose actor is the larval *Drosophila* antennal-lobe circuit (Berck et al. 2016)
-with the same circuit randomly rewired, a conventional MLP, and DQN, plus a random
-agent and two hand-coded rules as baselines.
+Can fruit-fly brain wiring help an agent learn to find food? This project compares
+PPO with biological wiring, shuffled wiring, and a standard neural network (MLP),
+plus DQN and three simple baselines.
 
-| Agent | Algorithm | Policy network |
-|---|---|---|
-| PPO-MLP (reference) | PPO | 64x64 MLP |
-| PPO-Bio | PPO | connectome actor, biological wiring |
-| PPO-Random | PPO | connectome actor, degree-preserving shuffled wiring |
-| DQN-MLP | DQN | 64x64 MLP |
-| Random agent, odor rule, informed rule | none | hand-coded baselines |
+![Live simulation dashboard](docs/images/dashboard-simulation.png)
 
-The final results are in
-[`data/results/final_r2+tune_connectome_confirm+tune_ppo_mlp_confirm+tune_dqn_mlp_confirm/summary.md`](data/results/final_r2+tune_connectome_confirm+tune_ppo_mlp_confirm+tune_dqn_mlp_confirm/summary.md),
-with figures next to it and in [`data/results/figures/`](data/results/figures/).
+## How it works
 
-## Code structure
+- A fly searches a 10 x 10 arena containing fruit and poison.
+- Two antennae each read 21 smell channels. The agent cannot see positions.
+- Each step moves forward or turns left or right. Rewards: fruit **+1**, poison
+  **-5**, otherwise **-0.01**. Episodes end at either source or after 200 steps.
+- Learned agents improve through reward. The biological network uses the larval
+  smell circuit; the shuffled network changes its connections for comparison.
+- Baselines choose randomly, follow the strongest smell, or follow fruit using
+  known odor profiles (the informed rule).
 
-```
-environment/   the POMDP (report section 3)
-  config.py        FruitEnvConfig: arena, actions, odor model, rewards (defaults = the task in the report)
-  fruit_env.py     FruitEnv (Gymnasium): hidden state, reset, step dynamics, rewards, termination
-  odor.py          odor concentration and the 2 x 21 receptor-channel observation
-  receptors.py     synthetic receptor response profiles of the fruit and the poison odor
-connectome/    the biological network (report section 4.3)
-  berck2016.py     reads the published larval antennal-lobe connectivity tables
-  graph.py         the 140-neuron graph used as actor; ORN inputs and projection-neuron readout
-  randomize.py     degree-preserving shuffle of that graph (the random-wiring control)
-  policy.py        ConnectomeNet / ConnectomePolicy: the circuit as a trainable PPO actor
-agents/        every agent behind one interface (BaseAgent: reset, act)
-  random_agent.py, rule_agents.py (odor rule, informed rule), trained_agent.py (a trained model)
-rl/            learning
-  config.py        TrainingConfig (all hyperparameters) and the agent IDs
-  models.py        builds and loads the PPO / DQN model of each agent
-  sensory.py       fixed log-odor input stage shared by all networks (+ sensory_torch.py)
-  training.py      train_run: training, checkpoints, logging, then held-out evaluation
-  evaluation.py    the held-out test protocol, identical for every agent
-  tuning.py        random-search spaces, sampler seeds and ranking (report section 5.4)
-  storage.py       run directories under data/runs/ and their files
-experiments/   command-line scripts
-  train.py         train agents
-  tune.py          hyperparameter search: plan, run, select, confirm
-  results.py       report tables, learning curves and held-out figure
-  figures.py       trajectory figure and tuning figure
-  runs.py          list saved runs; zip experiments as a snapshot
-tests/         pytest suite
-data/raw/berck2016/   connectivity tables (eLife 14859 supplementary files 1 and 2, CC BY 4.0)
-data/results/         tables, rankings and figures of the report
-```
+## Run
 
-Where the problem formulation lives in the code:
-
-| Report | Code |
-|---|---|
-| State, initial-state distribution | `EnvironmentState`, `FruitEnv.reset` in `environment/fruit_env.py` |
-| Observation (eq. 3-5) | `OdorField.read` in `environment/odor.py`, `odor_profiles` in `environment/receptors.py` |
-| Actions and dynamics (eq. 6-7) | `FruitEnv.step` |
-| Reward (eq. 8) | `FruitEnv.step`; values in `FruitEnvConfig` |
-| Log-odor input stage | `rl/sensory.py` |
-| Hyperparameters (defaults) | `TrainingConfig` in `rl/config.py` |
-| Tuning search spaces | `SEARCHES` in `rl/tuning.py` |
-| Evaluation protocol | `rl/evaluation.py` |
-
-## Setup
-
-Python 3.13 on Windows was used for every run (`requirements-lock.txt` lists the
-exact versions; `requirements.txt` the direct dependencies).
+Python 3.13, from the repository root:
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
-python -m pip install -r requirements-lock.txt
-python -m pytest                     # about 20 seconds; includes checks of the connectome tables
+.venv\Scripts\python.exe -m pip install -r requirements-dashboard.txt
+.venv\Scripts\python.exe -m dashboard
 ```
 
-## Reproducing the results
+Open **http://127.0.0.1:8000**. Choose an agent, press **Run**, or step through
+an episode. **New episode** changes the starting layout; the slider replays it.
+On macOS/Linux, use `.venv/bin/python`.
 
-Every command below is run from the repository root. Each training run gets a
-directory under `data/runs/<id>/` (config, training log, model, evaluation; see
-`rl/storage.py`). Runs are single-threaded on the CPU, so several commands can
-run in parallel in separate terminals.
-
-**1. Final runs** (Table 2, default hyperparameters): 4 agents x 5 test seeds,
-1,000,000 steps each, evaluated on 100 held-out episodes per seed.
+Baselines work immediately. Learned agents need checkpoints in `data/runs/`
+(not included). Train one, then reload the dashboard:
 
 ```powershell
-python -m experiments.train --agent ppo_mlp          --seed 100 101 102 103 104 --experiment final_r2
-python -m experiments.train --agent ppo_bio          --seed 100 101 102 103 104 --experiment final_r2
-python -m experiments.train --agent ppo_random_graph --seed 100 101 102 103 104 --experiment final_r2
-python -m experiments.train --agent dqn_mlp          --seed 100 101 102 103 104 --experiment final_r2
+.venv\Scripts\python.exe -m experiments.train --agent ppo_bio --seed 100 --experiment demo
 ```
 
-**2. Hyperparameter tuning** (Table 4): random search on the validation seeds,
-then the winning configuration retrained on the test seeds. The trials are drawn
-from fixed sampler seeds in `rl/tuning.py`; `plan` prints them.
+## Simulations
 
-```powershell
-python -m experiments.tune plan ppo_mlp
-python -m experiments.tune run ppo_mlp --workers 4       # train all trials
-python -m experiments.tune select ppo_mlp                # rank -> data/results/tune_ppo_mlp/
-python -m experiments.tune confirm ppo_mlp --workers 4   # winner on test seeds -> tune_ppo_mlp_confirm
-```
+![Baseline paths on the same starting layout](docs/images/simulation-comparison.png)
 
-The same four commands with `dqn_mlp` and `connectome` (Bio and Random tuned
-together) complete the search. `run` and `confirm` reuse runs that already exist,
-so an interrupted search is continued by running the command again.
+Across 30 matched episodes per agent (seed 100), fruit was reached **4/30** times
+by Random, **23/30** by Odor rule, and **30/30** by Informed rule.
+The picture shows episode 0. These are baseline demos, not retrained study results.
+With the server running, reproduce them with
+`.venv\Scripts\python.exe -m experiments.readme_demo`.
 
-**3. Tables and figures** (Tables 2-3 and Figures 1-3; nothing is trained):
+The full study found **97%** average fruit success for default PPO-MLP;
+biological wiring showed no clear advantage over shuffled wiring.
+[Results](data/results/final_r2+tune_connectome_confirm+tune_ppo_mlp_confirm+tune_dqn_mlp_confirm/summary.md)
+| [Reproduce training](docs/reproducing.md) | [Dashboard/API](docs/dashboard.md)
 
-```powershell
-python -m experiments.results final_r2 tune_connectome_confirm tune_ppo_mlp_confirm tune_dqn_mlp_confirm
-python -m experiments.figures tuning
-python -m experiments.figures trajectories --experiment final_r2 --seed 100
-```
-
-The trained runs are not stored in git (64 MB without the DQN replay buffers;
-26 MB zipped). This packs all of them, tuning runs included, into a zip in
-`data/snapshots/`. Unzip its `runs/` folder into `data/runs/` to restore them:
-
-```powershell
-python -m experiments.runs snapshot final_r2 tune_ppo_mlp tune_dqn_mlp tune_connectome tune_ppo_mlp_confirm tune_dqn_mlp_confirm tune_connectome_confirm
-```
-
-### Seeds and reproducibility
-
-- Test seeds 100-104 are used for the final and confirmation runs, and
-  validation seeds 0-2 for tuning (0-1 for the connectome search).
-- The training seed fixes the network initialization, the action sampling, the
-  training arena's episode sequence, the fruit/poison odor pair and, for
-  PPO-Random, the shuffled graph.
-- Held-out episode `i` of training seed `s` is reset with seed
-  `1_000_000_000 + 1000 * s + i`, a range that training never uses. All agents of
-  a seed, including the random agent and the rules, play exactly these episodes.
-- With the same library versions on the same machine, rerunning a configuration
-  gives bitwise-identical training logs and evaluations. Other platforms or
-  library versions may give slightly different numbers.
-- The git tag `experiments-final` marks the code exactly as it was when the runs
-  were trained. The code has been reorganized since then without changing how
-  agents are trained or evaluated.
+Code: `environment/` simulates smells and movement; `connectome/` builds the
+biological network; `agents/` chooses actions; `rl/` and `experiments/` train and
+evaluate; `dashboard/` displays episodes. Tests: `.venv\Scripts\python.exe -m pytest`.
 
 ## Data and attribution
 

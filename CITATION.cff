@@ -10,7 +10,8 @@ abstract: >-
   head. PPO agents whose actor is the larval Drosophila antennal-lobe circuit
   (Berck et al. 2016), a degree-preserving shuffle of that circuit, or a
   conventional MLP are compared with a DQN agent, a random agent and two
-  hand-coded rules.
+  hand-coded rules. Includes a local web dashboard that replays episodes of
+  the baselines and trained agents.
 authors:
   - given-names: Yoseph
     alias: Yoosseph
