@@ -1,4 +1,4 @@
-﻿# Dashboard
+# Dashboard
 
 Run `python -m dashboard` after installing `requirements-dashboard.txt`.
 No frontend build is required.

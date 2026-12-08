@@ -12,6 +12,9 @@ from environment.config import FruitEnvConfig
 # Learned agents. The three PPO agents differ only in the actor network; DQN-MLP
 # differs from PPO-MLP only in the algorithm.
 AGENTS = ("ppo_mlp", "ppo_bio", "ppo_random_graph", "dqn_mlp")
+# How tables, figures and the dashboard name the learned agents.
+AGENT_LABELS = {"ppo_mlp": "PPO · MLP", "ppo_bio": "PPO · Bio connectome",
+                "ppo_random_graph": "PPO · Random connectome", "dqn_mlp": "DQN · MLP"}
 CONNECTOME_AGENTS = {"ppo_bio": "bio", "ppo_random_graph": "random"}   # agent -> graph kind
 DQN_AGENTS = {"dqn_mlp"}
 
@@ -24,7 +27,7 @@ class TrainingConfig:
     total_timesteps: int = 1_000_000
     seed: int = 0                     # seeds the network, the action sampling and the training arena
     evaluation_episodes: int = 100    # held-out test episodes after training for evaluation
-    
+
     # PPO (Stable-Baselines3 defaults except n_steps)
     learning_rate: float = 0.0003
     n_steps: int = 1024               # rollout length per update

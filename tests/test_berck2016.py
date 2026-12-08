@@ -6,7 +6,7 @@ from connectome.berck2016 import DATA_DIR, FILES, load_circuit, read_lobe, sign
 
 pytestmark = pytest.mark.skipif(
     not all((DATA_DIR / f).is_file() for f in FILES.values()),
-    reason="Download eLife 14859 supplementary files 1 and 2 into data/raw/berck2016/",
+    reason="The Berck et al. (2016) tables are missing from data/raw/berck2016/",
 )
 
 

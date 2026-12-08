@@ -55,9 +55,14 @@ def abandoned(directory: Path, state: dict) -> bool:
 
 def plan(search: Search, seeds, steps: int) -> list[dict]:
     """Every run of a search: trial x agent x seed, with its exact configuration."""
+    return plan_trials(list(enumerate(sample_trials(search))), search.agents, seeds, steps)
+
+
+def plan_trials(trials: list[tuple[int, dict]], agents, seeds, steps: int) -> list[dict]:
+    """Runs for (trial number, overrides) x agent x seed, each with its exact training and arena configuration."""
     planned = []
-    for trial, overrides in enumerate(sample_trials(search)):
-        for agent in search.agents:
+    for trial, overrides in trials:
+        for agent in agents:
             for seed in seeds:
                 settings, arena = plan_run(agent, seed, steps, overrides=overrides)
                 planned.append({"trial": trial, "agent": agent, "seed": seed, "overrides": overrides,
@@ -125,7 +130,9 @@ def launch(search: Search, planned: list[dict], label: str, workers: int) -> Non
 
 
 def scores(search: Search) -> tuple[dict, dict]:
-    """Held-out sampled fruit rates per trial, agent and validation seed, from completed runs."""
+    """Held-out sampled fruit and poison rates per trial, agent and validation seed, from completed runs."""
+    from rl.evaluation import SAMPLED   # loads the agents (and PyTorch), which only scoring needs
+
     runs = existing_runs()
     table: dict[int, dict[str, list[float]]] = {}
     poison: dict[int, dict[str, list[float]]] = {}
@@ -135,7 +142,7 @@ def scores(search: Search) -> tuple[dict, dict]:
         table.setdefault(item["trial"], {}).setdefault(item["agent"], [])
         poison.setdefault(item["trial"], {}).setdefault(item["agent"], [])
         if found and found["status"] == "completed":
-            sampled = found["evaluation"]["ppo_stochastic"]
+            sampled = found["evaluation"][SAMPLED]
             table[item["trial"]][item["agent"]].append(sampled["success_rate"])
             poison[item["trial"]][item["agent"]].append(sampled.get("poison_rate", 0.0))
     return table, poison
@@ -151,6 +158,25 @@ def select(search: Search) -> dict | None:
     trials = sample_trials(search)
     table, poison = scores(search)
     ranked = rank(table, search)
+    complete = [row for row in ranked if row["complete"]]
+    winner = complete[0] if complete and len(complete) == len(ranked) else None
+    text = ranking_markdown(search, trials, ranked, poison, winner)
+    out = RESULTS / search.label
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "ranking.md").write_text(text, encoding="utf-8")
+    write_json(out / "ranking.json", {"search": search.name, "agents": list(search.agents),
+                                      "sampler_seed": search.sampler_seed, "seeds": list(search.seeds),
+                                      "tuning_steps": search.tuning_steps,
+                                      "trials": [{"trial": i, "overrides": t} for i, t in enumerate(trials)],
+                                      "ranking": ranked, "winner": winner and winner["trial"]})
+    print(text)
+    print(f"Written to {out / 'ranking.md'}")
+    return winner and {"trial": winner["trial"], "overrides": trials[winner["trial"]]}
+
+
+def ranking_markdown(search: Search, trials: list[dict], ranked: list[dict], poison: dict,
+                     winner: dict | None) -> str:
+    """ranking.md: the search set-up, one row per trial in rank order, and the winner."""
     lines = [f"# Random search: {search.name}", "",
              f"Agents: {', '.join(search.agents)}. Sampler seed {search.sampler_seed}; trial 0 = defaults, "
              f"trials 1-{search.trials} random. Validation seeds {list(search.seeds)}, "
@@ -169,26 +195,46 @@ def select(search: Search) -> dict | None:
         mean_poison = f"{sum(rates) / len(rates):.0%}" if rates else "–"
         lines.append(f"| {place} | {trial} | {describe_trial(trials[trial])} | " + " | ".join(cells)
                      + f" | {score} | {mean_poison} |")
-    complete = [row for row in ranked if row["complete"]]
-    winner = complete[0] if complete and len(complete) == len(ranked) else None
     lines.append("")
     if winner:
         lines.append(f"**Winner: trial {winner['trial']}** ({describe_trial(trials[winner['trial']])}), "
                      f"score {winner['score']:.1%}.")
     else:
-        lines.append(f"Not finished: {len(ranked) - len(complete)} of {len(ranked)} trials incomplete.")
-    text = "\n".join(lines) + "\n"
-    out = RESULTS / search.label
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "ranking.md").write_text(text, encoding="utf-8")
-    write_json(out / "ranking.json", {"search": search.name, "agents": list(search.agents),
-                                      "sampler_seed": search.sampler_seed, "seeds": list(search.seeds),
-                                      "tuning_steps": search.tuning_steps,
-                                      "trials": [{"trial": i, "overrides": t} for i, t in enumerate(trials)],
-                                      "ranking": ranked, "winner": winner and winner["trial"]})
-    print(text)
-    print(f"Written to {out / 'ranking.md'}")
-    return winner and {"trial": winner["trial"], "overrides": trials[winner["trial"]]}
+        incomplete = sum(not row["complete"] for row in ranked)
+        lines.append(f"Not finished: {incomplete} of {len(ranked)} trials incomplete.")
+    return "\n".join(lines) + "\n"
+
+
+def show_plan(search: Search) -> None:
+    """Print the search space and the sampled trials."""
+    print(f"{search.name}: agents {', '.join(search.agents)}; sampler seed {search.sampler_seed}; "
+          f"seeds {list(search.seeds)}; {search.tuning_steps:,} steps per run")
+    for name, dist in search.space.items():
+        print(f"  {name}: {dist.describe()}")
+    for trial, overrides in enumerate(sample_trials(search)):
+        print(f"  trial {trial:2}: {describe_trial(overrides)}")
+
+
+def confirmation_runs(search: Search) -> list[dict] | None:
+    """The winning trial on the test seeds with the final budget; None when the defaults won (nothing to train)."""
+    winner = select(search)
+    if winner is None:
+        raise SystemExit("Finish the search first (python -m experiments.tune run ...).")
+    if winner["trial"] == 0:
+        print("The defaults won: the final experiments already are the confirmation. Nothing to train.")
+        return None
+    print(f"Confirming trial {winner['trial']} on test seeds {list(TEST_SEEDS)} "
+          f"with {search.final_steps:,} steps.")
+    return plan_trials([(winner["trial"], winner["overrides"])], search.agents, TEST_SEEDS, search.final_steps)
+
+
+def show_dry_run(planned: list[dict]) -> None:
+    """Print, per planned run, the existing run it matches or that it would be trained."""
+    runs = existing_runs()
+    for item in planned:
+        found = match(item, runs)
+        state = found["status"] + " (" + found["directory"].name[:8] + ")" if found else "to train"
+        print(f"  trial {item['trial']:2} {item['agent']:16} seed {item['seed']:3}: {state}")
 
 
 def main() -> None:
@@ -205,12 +251,7 @@ def main() -> None:
     # select:  rank the trials and write data/results/tune_<search>/ranking.md
     # confirm: retrain the winner on the test seeds (labelled tune_<search>_confirm)
     if args.command == "plan":
-        print(f"{search.name}: agents {', '.join(search.agents)}; sampler seed {search.sampler_seed}; "
-              f"seeds {list(search.seeds)}; {search.tuning_steps:,} steps per run")
-        for name, dist in search.space.items():
-            print(f"  {name}: {dist.describe()}")
-        for trial, overrides in enumerate(sample_trials(search)):
-            print(f"  trial {trial:2}: {describe_trial(overrides)}")
+        show_plan(search)
         return
     if args.command == "select":
         select(search)
@@ -218,27 +259,11 @@ def main() -> None:
     if args.command == "run":
         planned, label = plan(search, search.seeds, search.tuning_steps), search.label
     else:
-        winner = select(search)
-        if winner is None:
-            raise SystemExit("Finish the search first (python -m experiments.tune run ...).")
-        if winner["trial"] == 0:
-            print("The defaults won: the final experiments already are the confirmation. Nothing to train.")
+        planned, label = confirmation_runs(search), f"{search.label}_confirm"
+        if planned is None:
             return
-        print(f"Confirming trial {winner['trial']} on test seeds {list(TEST_SEEDS)} "
-              f"with {search.final_steps:,} steps.")
-        planned = []
-        for agent in search.agents:
-            for seed in TEST_SEEDS:
-                settings, arena = plan_run(agent, seed, search.final_steps, overrides=winner["overrides"])
-                planned.append({"trial": winner["trial"], "agent": agent, "seed": seed,
-                                "overrides": winner["overrides"], "settings": settings, "arena": arena})
-        label = f"{search.label}_confirm"
     if args.dry_run:
-        runs = existing_runs()
-        for item in planned:
-            found = match(item, runs)
-            state = found["status"] + " (" + found["directory"].name[:8] + ")" if found else "to train"
-            print(f"  trial {item['trial']:2} {item['agent']:16} seed {item['seed']:3}: {state}")
+        show_dry_run(planned)
         return
     launch(search, planned, label, args.workers)
 

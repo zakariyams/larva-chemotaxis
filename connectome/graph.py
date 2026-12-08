@@ -15,7 +15,7 @@ import numpy as np
 from connectome.berck2016 import side_of, DATA_DIR, load_circuit, sign
 from connectome.randomize import randomize_connectome
 from environment.receptors import RECEPTOR_TYPES
-    
+
 
 CORE_CLASSES = ("ORN", "uPN", "mPN", "LN")
 READOUT_CLASSES = ("uPN", "mPN")
@@ -41,7 +41,7 @@ class GraphSpec:
 
     # Combined set of edge sources and edge targets
     def edge_set(self) -> set[tuple[int, int]]:
-        return set(zip(self.pre.tolist(), self.post.tolist()))
+        return set(zip(self.pre.tolist(), self.post.tolist(), strict=True))
 
     # Counting the number of targets
     def in_degree(self) -> np.ndarray:
@@ -61,7 +61,7 @@ def orns_by_receptor(names, classes, side: str) -> np.ndarray:
     """ORN node indices of one side, ordered like ``environment.receptors.RECEPTOR_TYPES``,
     so observation channel r drives the ORN expressing receptor r (one receptor per larval ORN)."""
 
-    index = {n.removesuffix(f" ORN {side}"): i for i, (n, c) in enumerate(zip(names, classes))
+    index = {n.removesuffix(f" ORN {side}"): i for i, (n, c) in enumerate(zip(names, classes, strict=True))
              if c == "ORN" and side_of(n) == side}
     if set(index) != set(RECEPTOR_TYPES):
         raise ValueError(f"{side} ORNs {sorted(index)} do not match RECEPTOR_TYPES.")

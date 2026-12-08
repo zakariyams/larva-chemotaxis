@@ -1,4 +1,6 @@
 """Report statistics: learning speed, exact permutation tests and label spacing."""
+from itertools import pairwise
+
 import numpy as np
 
 from experiments.results import jsonable, permutation_p, sign_flip_p, spread_labels, steps_to_threshold
@@ -25,6 +27,6 @@ def test_permutation_tests_are_exact():
 def test_end_labels_never_overlap_and_json_has_no_nan():
     placed = spread_labels([(0.05, 300), (0.06, 300), (0.9, 300)], gap=0.04)
     ys = [y for _, y, _ in placed]
-    assert all(b - a >= 0.04 - 1e-12 for a, b in zip(ys, ys[1:]))
+    assert all(b - a >= 0.04 - 1e-12 for a, b in pairwise(ys))
     assert [v for v, _, _ in placed] == [0.05, 0.06, 0.9]   # labels keep their true values
     assert jsonable({"a": (0.5, float("nan")), 3: [float("nan")]}) == {"a": [0.5, None], "3": [None]}

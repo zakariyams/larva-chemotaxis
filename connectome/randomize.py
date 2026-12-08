@@ -1,8 +1,8 @@
 """Degree-preserving randomization of a directed connectome graph.
 
 This module implements the function that build the randomized counterpart to the
-connectome graph. 
-In order to keep it comparable to the connectome graph it is important that we preserve 
+connectome graph.
+In order to keep it comparable to the connectome graph it is important that we preserve
 the degrees meaning each neuron keeps its exact in-degree and out-degreeits exact in-degree and out-degree
 as well as other additional information.
 In order to do this we adopt Directed double-edge swaps (Maslow & Sneppen 2002)
@@ -21,7 +21,7 @@ def randomize_connectome(graph, seed: int = 0, swaps_per_edge: int = 10):
     rng = np.random.default_rng(seed)
     pre, post, syn = graph.pre.copy(), graph.post.copy(), graph.synapses.copy()
     movable = np.flatnonzero(pre != post)
-    edges = set(zip(pre.tolist(), post.tolist()))
+    edges = set(zip(pre.tolist(), post.tolist(), strict=True))
     done, attempts = 0, 0
     target = swaps_per_edge * len(movable)
     while done < target and attempts < 50 * target:

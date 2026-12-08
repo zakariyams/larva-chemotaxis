@@ -61,7 +61,7 @@ def transmitter(name: str) -> str:
         return "modulatory"
     return "unknown"
 
-# Returns the effect a neuron has on the neurons it connects to, based on its neurotransmitters. 
+# Returns the effect a neuron has on the neurons it connects to, based on its neurotransmitters.
 def sign(name: str) -> int:
     """+1 excitatory, -1 inhibitory (GABA; glutamate per Liu & Wilson 2013), 0 unknown."""
     return {"excitatory": 1, "GABA": -1, "glutamate": -1}.get(transmitter(name), 0)
@@ -102,30 +102,27 @@ class Circuit:
 
 
 def read_lobe(side: str, data_dir: Path = DATA_DIR) -> Lobe:
-    """This function is responsible for collecting input from spreadsheet files containing the neuron mappings.
-        outputs a single Lobe data structure instance containing all relevant information.
-    """
-
+    """One lobe's table: synapse counts between its neurons (rows presynaptic) and their dendritic input totals."""
     path = data_dir / FILES[side]
     if not path.is_file():
-        raise FileNotFoundError(f"{path} is missing. Make sure that it is downloaded correctly")
-    
+        raise FileNotFoundError(f"{path} is missing (the tables are part of the repository, in data/raw/berck2016/).")
+
     rows = list(openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0].iter_rows(values_only=True))
     header = list(rows[0][1:])
     keep = [i for i, name in enumerate(header) if name]
     names = [str(header[i]).strip() for i in keep]
     body = {str(r[0]).strip(): r[1:] for r in rows[1:] if r[0]}
     missing = [n for n in names if n not in body]
-    
+
     if missing:
         raise ValueError(f"{path.name}: rows missing for {missing}")
-    
+
     matrix = np.array([[float(body[n][i] or 0) for i in keep] for n in names])
     totals = np.array([float(body[TOTAL_ROW][i] or 0) for i in keep])
-    
+
     if (matrix < 0).any() or (matrix != np.round(matrix)).any():
         raise ValueError(f"{path.name}: synapse counts must be non-negative integers")
-    
+
     return Lobe(side, names, matrix, totals)
 
 

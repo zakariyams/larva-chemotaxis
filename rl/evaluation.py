@@ -22,6 +22,8 @@ from environment import FruitEnv, FruitEnvConfig, env_config_from_dict
 GREEDY, SAMPLED, RANDOM = "ppo", "ppo_stochastic", "random"
 RUN_POLICIES = (GREEDY, SAMPLED, RANDOM)   # what every run evaluates, in this order
 ODOR_RULE, INFORMED_RULE = "odor_rule", "informed_rule"
+# How tables, figures and the dashboard name the reference agents.
+REFERENCE_LABELS = {RANDOM: "Random agent", ODOR_RULE: "Odor rule", INFORMED_RULE: "Informed rule"}
 
 
 def evaluation_seed(training_seed: int, index: int) -> int:

@@ -67,7 +67,7 @@ def test_api_rejects_invalid_inputs(query):
 
 
 def test_catalog_does_not_offer_missing_checkpoints(monkeypatch):
-    monkeypatch.setattr(server, "load_runs", lambda: [])
+    monkeypatch.setattr(server, "load_runs", list)
     data = client.get("/api/catalog").json()
     assert data["runs"] == []
     assert [a["id"] for a in data["agents"] if a["available"]] == ["informed_rule", "odor_rule", "random"]

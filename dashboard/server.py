@@ -20,15 +20,14 @@ from fastapi.staticfiles import StaticFiles
 from agents import InformedFollowAgent, OdorFollowAgent, RandomAgent, TrainedAgent
 from environment import FruitEnv, FruitEnvConfig, env_config_from_dict
 from environment.receptors import RECEPTOR_TYPES
-from rl.config import AGENTS
-from rl.evaluation import evaluation_seed
+from rl.config import AGENT_LABELS, AGENTS
+from rl.evaluation import INFORMED_RULE, ODOR_RULE, RANDOM, REFERENCE_LABELS, evaluation_seed
 from rl.storage import RESULTS, load_runs, read_json
 
 STATIC = Path(__file__).with_name("static")
 REPORT = RESULTS / "final_r2+tune_connectome_confirm+tune_ppo_mlp_confirm+tune_dqn_mlp_confirm"
-NAMES = {"informed_rule": "Informed rule", "odor_rule": "Odor rule", "random": "Random agent",
-         "ppo_mlp": "PPO · MLP", "ppo_bio": "PPO · Bio connectome",
-         "ppo_random_graph": "PPO · Random connectome", "dqn_mlp": "DQN · MLP"}
+# The agent sidebar: the reference agents first, then the learned agents.
+NAMES = {key: REFERENCE_LABELS[key] for key in (INFORMED_RULE, ODOR_RULE, RANDOM)} | AGENT_LABELS
 # TrainedAgent uses process-global NumPy / Torch RNGs. Serialize complete episodes
 # and restore their states, so concurrent visitors cannot change one another's trace.
 REPLAY_LOCK = Lock()
@@ -100,8 +99,8 @@ def replay(agent_id: str, seed: int, episode: int, run_id: str | None, determini
                 env = FruitEnv(config)
                 try:
                     if agent is None:
-                        agent = {"random": RandomAgent, "odor_rule": OdorFollowAgent,
-                                 "informed_rule": lambda: InformedFollowAgent.for_env(env)}[agent_id]()
+                        agent = {RANDOM: RandomAgent, ODOR_RULE: OdorFollowAgent,
+                                 INFORMED_RULE: lambda: InformedFollowAgent.for_env(env)}[agent_id]()
                     result = record_episode(env, agent, evaluation_seed(seed, episode))
                     return {**result, "agent": agent_id, "training_seed": seed, "episode": episode,
                             "run_id": run_id, "deterministic": deterministic}
