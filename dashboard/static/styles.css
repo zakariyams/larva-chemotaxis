@@ -1,18 +1,26 @@
 :root {
   color-scheme: dark;
   font-family: "Segoe UI", Tahoma, sans-serif;
-  color: #e1edf2;
-  background: #07131b;
-  --surface: #0a1921;
-  --line: #29424f;
-  --muted: #91abb7;
-  --accent: #60d9cb;
+  color: #ece6da;
+  background: #161412;
+  --ink: #ece6da;
+  --surface: rgba(34, 31, 28, 0.62);
+  --line: rgba(236, 230, 218, 0.14);
+  --muted: #a69d8f;
+  --accent: #dcb878;
+  --accent-ink: #1d1812;
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(60, 50, 38, 0.18), transparent 65%),
+    linear-gradient(rgba(24, 20, 16, 0.45), rgba(14, 12, 10, 0.62)),
+    url("/static/assets/bench.webp") center / cover fixed,
+    #161412;
 }
 [hidden] {
   display: none !important;
@@ -34,6 +42,8 @@ main {
 aside {
   padding: 22px 16px;
   border-right: 1px solid var(--line);
+  background: rgba(26, 23, 20, 0.5);
+  backdrop-filter: blur(10px);
   overflow-y: auto;
 }
 button,
@@ -43,13 +53,13 @@ select {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 9px 12px;
   cursor: pointer;
 }
 button:hover:not(:disabled),
 select:hover {
-  border-color: var(--accent);
+  border-color: rgba(220, 184, 120, 0.6);
 }
 button:disabled,
 input:disabled,
@@ -84,7 +94,8 @@ aside select {
 }
 #agent-list [aria-pressed="true"] {
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: rgba(220, 184, 120, 0.55);
+  background: rgba(220, 184, 120, 0.1);
 }
 .legend {
   margin-top: 38px;
@@ -99,6 +110,7 @@ aside select {
   display: inline-block;
   min-width: 30px;
   color: var(--accent);
+  letter-spacing: 2px;
 }
 .source-key {
   width: 24px;
@@ -106,11 +118,14 @@ aside select {
   margin-right: 6px;
   vertical-align: middle;
 }
-.target-ring {
-  fill: none;
-  stroke: #ffb65f;
-  stroke-width: 2;
-  opacity: 0.35;
+.larva-key {
+  width: 30px;
+  height: auto;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.source-key {
+  border-radius: 50%;
 }
 #arena-size {
   margin-top: 24px;
@@ -128,63 +143,83 @@ aside select {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--surface);
 }
 #arena {
   display: block;
   width: 100%;
   height: 100%;
 }
-.arena-floor {
-  fill: var(--surface);
+#arena {
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.55));
 }
-.arena-border {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1.5;
+.odor-field {
+  mix-blend-mode: soft-light;
 }
-.grid-line {
-  stroke: #142b37;
-  stroke-width: 1;
-}
+/* Faint furrow the larva leaves in the agar. */
 .trail-line {
   fill: none;
-  stroke: var(--accent);
-  opacity: 0.55;
-  stroke-width: 2;
+  stroke: rgba(245, 240, 230, 0.26);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.agent-glyph {
-  fill: #e1edf2;
-  stroke: #e1edf2;
+.sensor {
   stroke-width: 1.5;
+  opacity: 0.85;
+}
+.sensor-left {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.sensor-right {
+  fill: none;
+  stroke: var(--accent);
+}
+.scale-bar line {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+.scale-bar text {
+  fill: var(--ink);
+  font-size: 22px;
+  font-family: Consolas, monospace;
 }
 #episode-status {
   position: absolute;
   right: 14px;
   top: 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(26, 23, 20, 0.7);
+  backdrop-filter: blur(6px);
 }
 #arena-loading {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  background: var(--surface);
+  background: rgba(26, 23, 20, 0.6);
   color: var(--muted);
 }
 .telemetry {
   display: flex;
   flex-wrap: wrap;
   gap: 14px 36px;
-  margin: 0;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line);
+  margin: 14px 0 0;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  backdrop-filter: blur(8px);
 }
 dt {
   color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 4px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
 }
 dd {
   margin: 0;
@@ -200,7 +235,8 @@ dd {
   padding: 14px 0 10px;
 }
 #play {
-  color: #07131b;
+  color: var(--accent-ink);
+  border-radius: 4px;
   background: var(--accent);
   border-color: var(--accent);
   min-width: 76px;
@@ -220,7 +256,8 @@ dd {
 }
 #error {
   padding: 12px;
-  border: 1px solid #b7ccd4;
+  border: 1px solid #c98a6b;
+  color: #f0c7b2;
   margin-bottom: 12px;
 }
 @media (max-width: 700px) {

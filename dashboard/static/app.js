@@ -23,6 +23,8 @@ let selectedRun = null;
 let deterministic = false;
 let frameIndex = 0;
 let timer = null;
+let progress = 0; // 0–1 between frameIndex and the next frame
+let lastTick = 0;
 let loading = false;
 let requestNumber = 0;
 let requestController;
@@ -46,8 +48,12 @@ function showError(error) {
 }
 
 function stop() {
-  clearInterval(timer);
+  cancelAnimationFrame(timer);
   timer = null;
+  if (progress) {
+    progress = 0;
+    if (recording) drawFrame();
+  }
   $("play").textContent = "Run";
   updateStatus();
 }
@@ -143,29 +149,49 @@ async function loadEpisode() {
   }
 }
 
+// The square plate photo's molded grid spans 7.3%–92.6% of the image; the
+// simulated arena is mapped onto that square so the grid and arena line up.
+const PLATE = { x: 73, y: 73, size: 853 };
+// Display length in arena units. Drawn larger than life (a real 3rd-instar
+// larva is ~4 mm on a 120 mm plate) so it stays visible.
+const LARVA_LENGTH = 1.25;
+const LARVA_PIXELS = 684; // tail-to-head length in the straight sprites
+// Sprite geometry: size, head-tip anchor and head direction (deg, up = left).
+const POSES = {
+  rest: { w: 689, h: 160, tx: 685.2, ty: 80.8, angle: 0 },
+  "wave-0": { w: 689, h: 160, tx: 684.4, ty: 83.6, angle: -0.8 },
+  "wave-1": { w: 689, h: 174, tx: 684.4, ty: 91.2, angle: -0.8 },
+  "wave-2": { w: 689, h: 162, tx: 684.4, ty: 83.6, angle: -0.7 },
+  "wave-3": { w: 657, h: 160, tx: 652.4, ty: 82.8, angle: -0.6 },
+  "bend-l1": { w: 690, h: 237, tx: 682.4, ty: 39.6, angle: 29.8 },
+  "bend-l2": { w: 641, h: 384, tx: 630.4, ty: 23.2, angle: 66.6 },
+  "bend-r1": { w: 687, h: 227, tx: 683.6, ty: 185.2, angle: -26.7 },
+  "bend-r2": { w: 640, h: 299, tx: 595.6, ty: 295.6, angle: -67 },
+};
+const FORWARD = 0;
+const LEFT = 1;
+const unit = () =>
+  PLATE.size /
+  Math.max(recording.config.arena_width, recording.config.arena_height);
 const point = ([x, y]) => [
-  38 + (x / recording.config.arena_width) * 924,
-  680 - (y / recording.config.arena_height) * 640,
+  PLATE.x + x * unit(),
+  PLATE.y + PLATE.size - y * unit(),
 ];
+
 function setupArena() {
   const start = recording.frames[0];
-  const radius = Math.max(
-    8,
-    recording.config.fruit_radius *
-      Math.min(
-        924 / recording.config.arena_width,
-        640 / recording.config.arena_height,
-      ),
-  );
+  const u = unit();
+  const radius = Math.max(8, recording.config.fruit_radius * u);
   const source = (position, fruit) => {
     if (!position) return "";
     const [x, y] = point(position);
-    const size = Math.max(40, radius * 2.4);
+    // Filter-paper disc slightly larger than the capture radius.
+    const size = radius * 2.5;
     const name = fruit ? "fruit" : "poison";
-    return `<g transform="translate(${x} ${y})"><title>${fruit ? "Fruit" : "Poison"}</title>${fruit ? `<circle r="${radius * 2.2}" class="target-ring"/>` : ""}<image href="/static/${name}.svg" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"/></g>`;
+    return `<g transform="translate(${x} ${y})" filter="url(#shadow)"><title>${fruit ? "Fruit" : "Poison"}</title><image href="/static/assets/${name}.webp" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"/></g>`;
   };
-  // Original dashboard's illustrative odor fields, beneath the grid and sources.
-  // Actual receptor readings still come directly from the Python environment.
+  // Illustrative odor fields (not receptor heatmaps); actual receptor readings
+  // still come directly from the Python environment.
   const heatRadius = Math.min(
     430,
     Math.max(80, 260 / Math.max(0.2, recording.config.odor_decay)),
@@ -173,46 +199,77 @@ function setupArena() {
   const odorField = (position, gradient) => {
     if (!position) return "";
     const [x, y] = point(position);
-    return `<circle cx="${x}" cy="${y}" r="${heatRadius}" fill="url(#${gradient})" aria-hidden="true"/>`;
+    return `<circle cx="${x}" cy="${y}" r="${heatRadius}" fill="url(#${gradient})" class="odor-field" aria-hidden="true"/>`;
   };
-  const grid =
-    Array.from(
-      { length: 11 },
-      (_, i) =>
-        `<line x1="${38 + i * 92.4}" y1="40" x2="${38 + i * 92.4}" y2="680" class="grid-line"/>`,
-    ).join("") +
-    Array.from(
-      { length: 9 },
-      (_, i) =>
-        `<line x1="38" y1="${40 + i * 80}" x2="962" y2="${40 + i * 80}" class="grid-line"/>`,
-    ).join("");
+  // Every pose is drawn once and toggled, so switching never flickers. Each is
+  // anchored at its head tip and rotated so the head points along +x.
+  const s = (LARVA_LENGTH * u) / LARVA_PIXELS;
+  const poses = Object.entries(POSES)
+    .map(
+      ([name, p]) =>
+        `<g class="larva-pose" data-pose="${name}" transform="rotate(${p.angle})"><image href="/static/assets/larva-${name}.webp" x="${-p.tx * s}" y="${-p.ty * s}" width="${p.w * s}" height="${p.h * s}"/></g>`,
+    )
+    .join("");
   $("world").innerHTML =
-    `${odorField(start.fruit_position, "odorBloom")}${odorField(start.poison_position, "poisonBloom")}${grid}<polyline id="trail" class="trail-line"/>${source(start.fruit_position, true)}${source(start.poison_position, false)}<g id="sensors"><line id="sensor-link" stroke="#8ba5b0" stroke-width="1.5" stroke-dasharray="4 4"/><circle id="sensor-left" r="5" fill="var(--accent)"/><circle id="sensor-right" r="5" fill="#0a1921" stroke="var(--accent)" stroke-width="2"/></g><g id="fly" class="agent-glyph"><path d="M24 0-15 -14-8 0-15 14Z"/><circle cx="1" r="4" fill="#0a1921"/><line x1="24" x2="38"/></g>`;
+    `${odorField(start.fruit_position, "odorBloom")}${odorField(start.poison_position, "poisonBloom")}<polyline id="trail" class="trail-line" filter="url(#soft)"/>${source(start.fruit_position, true)}${source(start.poison_position, false)}<g id="fly" filter="url(#shadow)">${poses}</g><g id="sensors"><circle id="sensor-left" r="3.5" class="sensor sensor-left"/><circle id="sensor-right" r="3.5" class="sensor sensor-right"/></g>`;
+  $("scale-bar").innerHTML =
+    `<line x1="${PLATE.x}" y1="962" x2="${PLATE.x + u}" y2="962"/><text x="${PLATE.x + u + 10}" y="967">1 unit</text>`;
+}
+
+// Which body pose to show. `action` is the step being shown (or in progress),
+// `previous` the step before it: repeated turns bend the body further.
+function poseFor(action, previous, moving, t) {
+  if (action === FORWARD)
+    return moving ? `wave-${Math.min(3, Math.floor(t * 4))}` : "rest";
+  if (action === null || action === undefined) return "rest";
+  const side = action === LEFT ? "l" : "r";
+  return `bend-${side}${previous === action ? 2 : 1}`;
 }
 
 function drawFrame() {
   if (!recording) return;
-  const frame = recording.frames[frameIndex];
-  const [x, y] = point(frame.agent_position);
+  const frames = recording.frames;
+  const frame = frames[frameIndex];
+  const next = progress > 0 ? frames[frameIndex + 1] : null;
+  const t = next ? progress : 0;
+  const position = next
+    ? frame.agent_position.map(
+        (v, i) => v + (next.agent_position[i] - v) * t,
+      )
+    : frame.agent_position;
+  let heading = frame.heading;
+  if (next) {
+    const delta =
+      ((next.heading - frame.heading + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    heading += delta * t;
+  }
+  const pose = next
+    ? poseFor(next.action, frame.action, true, t)
+    : poseFor(frame.action, frames[frameIndex - 1]?.action, false, 0);
+  const [x, y] = point(position);
   $("fly").setAttribute(
     "transform",
-    `translate(${x} ${y}) rotate(${(-frame.heading * 180) / Math.PI})`,
+    `translate(${x} ${y}) rotate(${(-heading * 180) / Math.PI})`,
   );
+  for (const node of $("fly").children)
+    node.style.visibility = node.dataset.pose === pose ? "visible" : "hidden";
   $("trail").setAttribute(
     "points",
-    recording.frames
+    frames
       .slice(0, frameIndex + 1)
-      .map((f) => point(f.agent_position).join(","))
+      .map((f) => f.agent_position)
+      .concat(next ? [position] : [])
+      .map((p) => point(p).join(","))
       .join(" "),
   );
   const offset = recording.config.odor_sensor_offset;
   const left = point([
-    frame.agent_position[0] - Math.sin(frame.heading) * offset,
-    frame.agent_position[1] + Math.cos(frame.heading) * offset,
+    position[0] - Math.sin(heading) * offset,
+    position[1] + Math.cos(heading) * offset,
   ]);
   const right = point([
-    frame.agent_position[0] + Math.sin(frame.heading) * offset,
-    frame.agent_position[1] - Math.cos(frame.heading) * offset,
+    position[0] + Math.sin(heading) * offset,
+    position[1] - Math.cos(heading) * offset,
   ]);
   for (const [id, p] of [
     ["sensor-left", left],
@@ -221,13 +278,7 @@ function drawFrame() {
     $(id).setAttribute("cx", p[0]);
     $(id).setAttribute("cy", p[1]);
   }
-  for (const [key, value] of Object.entries({
-    x1: left[0],
-    y1: left[1],
-    x2: right[0],
-    y2: right[1],
-  }))
-    $("sensor-link").setAttribute(key, value);
+  // Readouts stay tied to the recorded step.
   $("metric-step").textContent =
     `${frame.steps} / ${recording.config.max_steps}`;
   $("metric-reward").textContent = frame.total_reward.toFixed(2);
@@ -242,6 +293,24 @@ function drawFrame() {
   updateStatus();
 }
 
+function tick(now) {
+  const last = recording.frames.length - 1;
+  progress += ((now - lastTick) / 1000) * Number($("speed").value);
+  lastTick = now;
+  while (progress >= 1 && frameIndex < last) {
+    frameIndex++;
+    progress -= 1;
+  }
+  if (frameIndex >= last) {
+    progress = 0;
+    drawFrame();
+    stop();
+    return;
+  }
+  drawFrame();
+  timer = requestAnimationFrame(tick);
+}
+
 function play() {
   if (!recording || loading) return;
   if (timer) {
@@ -253,14 +322,8 @@ function play() {
     drawFrame();
   }
   $("play").textContent = "Pause";
-  timer = setInterval(
-    () => {
-      frameIndex = Math.min(frameIndex + 1, recording.frames.length - 1);
-      drawFrame();
-      if (frameIndex === recording.frames.length - 1) stop();
-    },
-    1000 / Number($("speed").value),
-  );
+  lastTick = performance.now();
+  timer = requestAnimationFrame(tick);
   updateStatus();
 }
 
@@ -297,12 +360,6 @@ $("timeline").addEventListener("input", () => {
   stop();
   frameIndex = Number($("timeline").value);
   drawFrame();
-});
-$("speed").addEventListener("input", () => {
-  if (timer) {
-    stop();
-    play();
-  }
 });
 $("next").addEventListener("click", () => {
   episode = (episode + 1) % 1000;

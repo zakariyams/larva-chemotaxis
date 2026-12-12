@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#07131b" />
-    <title>Fruit-fly navigation</title>
+    <meta name="theme-color" content="#161412" />
+    <title>Larval chemotaxis</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/static/styles.css" />
     <script src="/static/app.js" type="module"></script>
@@ -28,20 +28,20 @@
         <section class="legend" aria-label="Arena legend">
           <h2>Environment</h2>
           <p>
-            <img class="source-key" src="/static/fruit.svg" alt="" />
+            <img class="source-key" src="/static/assets/fruit-icon.webp" alt="" />
             Fruit
           </p>
           <p>
-            <img class="source-key" src="/static/poison.svg" alt="" />
+            <img class="source-key" src="/static/assets/poison-icon.webp" alt="" />
             Poison
           </p>
           <p>
-            <span class="key">➤</span>
-            Fly &amp; heading
+            <img class="larva-key" src="/static/assets/larva-rest.webp" alt="" />
+            Larva &amp; heading
           </p>
           <p>
             <span class="key">● ○</span>
-            Left / right antenna
+            Left / right odor sensor
           </p>
           <p id="arena-size"></p>
           <p id="rewards"></p>
@@ -52,27 +52,42 @@
         <div class="arena-wrap">
           <svg
             id="arena"
-            viewBox="0 0 1000 720"
+            viewBox="0 0 1000 1000"
             role="img"
-            aria-label="Fly navigation arena: fruit, poison, fly and its path"
+            aria-label="Agar plate arena: fruit, poison, larva and its track"
           >
             <defs>
               <radialGradient id="odorBloom">
-                <stop offset="0%" stop-color="#ffcf66" stop-opacity="0.43" />
-                <stop offset="36%" stop-color="#e88069" stop-opacity="0.18" />
-                <stop offset="100%" stop-color="#71d9d4" stop-opacity="0" />
+                <stop offset="0%" stop-color="#ffb3a6" stop-opacity="0.30" />
+                <stop offset="45%" stop-color="#f08a7a" stop-opacity="0.10" />
+                <stop offset="100%" stop-color="#f08a7a" stop-opacity="0" />
               </radialGradient>
               <radialGradient id="poisonBloom">
-                <stop offset="0%" stop-color="#e8b52b" stop-opacity="0.36" />
-                <stop offset="100%" stop-color="#e8b52b" stop-opacity="0" />
+                <stop offset="0%" stop-color="#9be22e" stop-opacity="0.34" />
+                <stop offset="50%" stop-color="#6fae1c" stop-opacity="0.12" />
+                <stop offset="100%" stop-color="#6fae1c" stop-opacity="0" />
               </radialGradient>
+              <radialGradient id="vignette" r="0.75">
+                <stop offset="55%" stop-color="#000" stop-opacity="0" />
+                <stop offset="100%" stop-color="#000" stop-opacity="0.45" />
+              </radialGradient>
+              <filter id="shadow" x="-30%" y="-60%" width="160%" height="220%">
+                <feDropShadow dx="3" dy="4" stdDeviation="3" flood-color="#000" flood-opacity="0.45" />
+              </filter>
+              <filter id="soft" x="-5%" y="-5%" width="110%" height="110%">
+                <feGaussianBlur stdDeviation="1.2" />
+              </filter>
               <clipPath id="arena-clip">
-                <rect x="38" y="40" width="924" height="640" />
+                <rect x="30" y="30" width="940" height="940" rx="70" />
+              </clipPath>
+              <clipPath id="plate-clip">
+                <rect x="4" y="4" width="992" height="992" rx="80" />
               </clipPath>
             </defs>
-            <rect x="38" y="40" width="924" height="640" class="arena-floor" />
+            <image href="/static/assets/plate.webp" x="0" y="0" width="1000" height="1000" clip-path="url(#plate-clip)" />
             <g id="world" clip-path="url(#arena-clip)"></g>
-            <rect x="38" y="40" width="924" height="640" class="arena-border" />
+            <rect x="0" y="0" width="1000" height="1000" fill="url(#vignette)" clip-path="url(#plate-clip)" pointer-events="none" />
+            <g id="scale-bar" class="scale-bar"></g>
           </svg>
           <span id="episode-status" role="status">Loading</span>
           <div id="arena-loading">Loading episode…</div>
