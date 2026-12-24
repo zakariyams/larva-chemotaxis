@@ -24,15 +24,6 @@ centre of its brain, mapped synapse by synapse with electron microscopy by
 [Berck et al. (2016)](https://doi.org/10.7554/eLife.14859). This project builds on
 their wiring diagram.
 
-<img src="docs/images/winding2023-fig1a.jpg" width="316"
-     alt="All neurons of the fruit-fly larva's brain, reconstructed from electron microscopy">
-
-The whole larval brain: 3,016 neurons and about 548,000 synapses, mapped by
-Winding et al. (2023). The smell circuit this project uses is a small part of it.
-*Image: Fig. 1A of Winding et al. (2023), The connectome of an insect brain,
-[Science 379, eadd9330](https://doi.org/10.1126/science.add9330),
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (cropped).*
-
 ![Synapse counts between the 160 neurons of both larval antennal lobes](docs/images/larva-connectome-matrix.png)
 
 The agent keeps the 140 core neurons and their 3,124 connections. Each receptor
@@ -97,11 +88,6 @@ unmodified; [their README](data/raw/berck2016/README.md) describes how they are
 processed when loaded. The original authors do not endorse this project. The fruit
 and poison odor profiles are synthetic.
 
-The whole-brain picture `docs/images/winding2023-fig1a.jpg` is Fig. 1A of Winding M, Pedigo BD, et al.
-(2023), *The connectome of an insect brain*, Science 379, eadd9330,
-<https://doi.org/10.1126/science.add9330>, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
-it is cropped to panel A. The authors do not endorse this project.
-
 ## Citing
 
 If you use this code, please cite it with the "Cite this repository" button
@@ -119,3 +105,4 @@ Built as the final project of a reinforcement learning course (student group YZM
 
 The code and documentation are released under the [MIT License](LICENSE). The
 connectome data in `data/raw/berck2016/` keep their original CC BY 4.0 license.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

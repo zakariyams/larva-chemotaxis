@@ -19,7 +19,7 @@ authors:
     alias: zakariyams
   - given-names: Mohammad
     alias: mowaab
-repository-code: "https://github.com/Yoosseph/fruit_fly"
+repository-code: "https://github.com/zakariyams/larva-chemotaxis"
 license: MIT
 keywords:
   - reinforcement learning
